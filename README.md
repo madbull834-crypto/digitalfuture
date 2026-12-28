@@ -1,0 +1,54 @@
+# Digital Future
+
+The default dashboard uses the original visual design with the current membership and pool contracts. **Open protocol details** shows the extended ledger, reference tables, and transaction history. The earlier prototype contract in `contracts/DigitalFuture.sol` has a different ABI and distribution rules.
+
+## Local preview
+
+```sh
+npm install
+npm test
+npm run build
+npm run dev
+```
+
+The dashboard shows approval status and reference figures without a deployment. For a mock-only integration environment, start `npx hardhat node` in another terminal and run:
+
+```sh
+npx hardhat run scripts/deploy-membership-local.cjs --network localhost
+```
+
+Set `VITE_MEMBERSHIP_ADDRESS` and `VITE_POOLS_ADDRESS` to the printed addresses, and set `VITE_MEMBERSHIP_CHAIN_ID=31337` in `.env`. Restart Vite. Connect a local wallet to the Hardhat RPC, use the printed sponsor, and register with the funded test account. Open **Optional Upgrade** to join Pool 1 for 15 mock USDT. **Seven Fix Pools** shows each pool and its entry status.
+
+Compilation generates the full ABI in `artifacts/contracts/DigitalFutureMembership.sol/DigitalFutureMembership.json`. The UI and API share the human-readable ABI in `src/membership.js`.
+
+## Transaction history
+
+Run `node backend/history.mjs` with `MEMBERSHIP_RPC_URL`, `MEMBERSHIP_ADDRESS`, `MEMBERSHIP_CHAIN_ID`, and `MEMBERSHIP_DEPLOYMENT_BLOCK`. For a separate frontend origin, set `FRONTEND_ORIGIN` to the exact Vite origin. Set `VITE_MEMBERSHIP_HISTORY_URL=http://127.0.0.1:8787/history` in the frontend environment.
+
+The API queries canonical logs in bounded block ranges with a cursor. The PostgreSQL schema is a persistence design for an indexer. The current API reads logs directly.
+Set `MEMBERSHIP_POOLS_ADDRESS` to include optional pool-entry events.
+
+## Accounting and contract review
+
+- A successful exact-token transfer issues one permanent wallet ID and records the sponsor. The immutable genesis account uses ID 1 without making a payment.
+- The $25 payment places a $10 Working Matrix entry at the direct sponsor's Level 1, places a $9 entry in the independent global Non-Working Slot 1 queue, credits the sponsor $5, and reserves $1 for Crown.
+- In Non-Working Slot 1, the genesis ID starts at the front. Each paid registration fills the oldest open place, regardless of sponsor. Completion retains the next entry amount, credits the member and available sponsors, and holds missing sponsors' shares. Funded upgrades enter the next slot's independent FIFO queue. If a slot has no eligible receiver yet, its first entry waits for a second funded member so neither can fill its own seat.
+- Non-Working Slot 6 retains $288 and Slot 7 accepts a $288 entry. Total projected turnover is $4,419,657, including $589,239 in upgrade and Assurance amounts, $3,064,334.40 in member income, and $383,041.80 per 10% bucket. Slot 15's exact member income is $1,651,507.20. A member completing Slot 15 exits, and $294,912 is designated for Assurance.
+- The first two Level 1 entries complete that level once. Later Level 1 entries are still placed and recorded, with their funds held separately pending a payout rule.
+- Levels 2–15 have a capacity of level + 1. Upgraded entries start at the entrant's sponsor and check up to 24 uplines per call. Direct and spillover entries both count. A funded upgrade unlocks immediately, and the dashboard's **Process Level entry** action submits the seat search. Anyone can retry the search. The root can receive downline entries when eligible and has no upline for its own funded entry.
+- After retaining the upgrade amount, a completed working level credits 80% to the member and 10% each to the member's first and second sponsors. Missing sponsor shares stay in a separate reserve. Working and direct liabilities are tracked separately and share the same withdrawal flow.
+- The referral tree counts registered IDs at five depths and emits events for the stated candidate thresholds. These counts do not establish approved club payouts.
+- Non-Working Club qualification starts with a paid membership and ends at the first registered direct referral. Assurance Club qualification starts when the member reaches Working Matrix Level 15 or Non-Working Matrix Slot 15. The club status is a live contract read.
+- Withdrawals apply 15% Diamond and 5% Development using integer math. Any sub-unit rounding stays in the member's net. Both deductions remain in the contract pending approved distribution rules.
+- The Part A contract has no owner, upgrade path, withdrawal override, or reserve release function. Completing the rules will require a new code review and a new deployment. Use mock tokens for this implementation. Funding it with real tokens would leave the unallocated reserves locked.
+- The automated checks cover membership, the exact four-way split, matrix ledger separation, referral threshold tracking, the withdrawal split and repeat-claim rejection. This is an implementation review. An independent security audit remains outstanding.
+
+## Approval and reconciliation
+
+| Module | Required decision |
+| --- | --- |
+| Working Matrix | Level 6 retains $640 to fully fund Level 7 and credits $384 to the member and $48 to each upline. Approve release rules for later Level 1 payments, missing upline shares, and the $327,680 reserved for Level 15 Assurance. |
+| Non-Working Matrix | Slot 6 retains $288 to fully fund Slot 7 and allocates $576 to the member and $72 to each 10% bucket. The first 10% uses the direct sponsor. The second 10% is split equally across sponsor levels 2–5. Each missing share stays in reserve. |
+| Double Direct and Triple Level | Approve $8/$12 eligibility and funding, qualifying directs, the turnover basis, and payout triggers. |
+| Clubs | Approve the weekly base, multipliers, time zone, and settlement method. Confirm the Development destination. |
+| Optional upgrade | Each pool counts the first three direct entrants in that pool and at most their first three directs per branch. The three-direct milestone credits first-level income and opens the income-path popup. Nine second-level entries credit the second-level income and queue the next upgrade. Paid and automatically funded entries also credit the ten-level table to uplines already active in that pool, at their actual referral depth. The next upgrade uses only uncommitted funds from the same pool, so it can wait for funding. Pool 7 is final. |

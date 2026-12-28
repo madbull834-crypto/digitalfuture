@@ -1,0 +1,547 @@
+import React, { useEffect, useState } from "react";
+import { BrowserProvider, Contract, formatUnits, isAddress, ZeroAddress } from "ethers";
+import { membershipAbi, matrixReference, nonWorkingReference, poolAbi, poolIncomeReference, poolMilestones, poolReferencePrices } from "./membership.js";
+import { TOKEN_ABI } from "./contract.js";
+import "./membership.css";
+
+const address = import.meta.env.VITE_MEMBERSHIP_ADDRESS;
+const chainId = import.meta.env.VITE_MEMBERSHIP_CHAIN_ID;
+const historyUrl = import.meta.env.VITE_MEMBERSHIP_HISTORY_URL;
+const poolsAddress = import.meta.env.VITE_POOLS_ADDRESS;
+const sections = [
+  "Dashboard", "My Membership", "Working Hybrid Matrix", "Non-Working Matrix",
+  "Direct Income", "Double Direct", "Triple Level Income", "Working Matrix Income",
+  "Non-Working Matrix Income", "Diamond Club", "Non-Working Club", "Assurance Club", "Crown Diamond Club", "Withdrawals",
+  "Optional Upgrade", "Seven Fix Pools", "Ten-Level Upgrade Income", "Transaction History",
+];
+const slug = (name) => name.toLowerCase().replaceAll(" ", "-");
+const amount = (value) => value == null ? "—" : `$${formatUnits(value, 6).replace(/\.0$/, "")}`;
+
+async function providerForMembership() {
+  if (!window.ethereum) throw new Error("Connect an EVM wallet to continue.");
+  if (!isAddress(address ?? "") || !/^\d+$/.test(chainId ?? "")) {
+    throw new Error("Membership contract and network are not configured for this preview.");
+  }
+  const provider = new BrowserProvider(window.ethereum);
+  if ((await provider.getNetwork()).chainId !== BigInt(chainId)) {
+    throw new Error(`Switch your wallet to chain ${chainId}.`);
+  }
+  return provider;
+}
+
+async function poolsFor(runner, overrides = {}) {
+  const pools = new Contract(poolsAddress, poolAbi, runner);
+  if ((await pools.membership(overrides)).toLowerCase() !== address.toLowerCase()) {
+    throw new Error("The configured pool contract belongs to a different membership deployment.");
+  }
+  return pools;
+}
+
+async function approvePayment(signer, tokenAddress, spender, price) {
+  const token = new Contract(tokenAddress, TOKEN_ABI, signer);
+  const allowance = await token.allowance(await signer.getAddress(), spender);
+  if (allowance >= price) return;
+  if (allowance > 0n) await (await token.approve(spender, 0n)).wait();
+  await (await token.approve(spender, price)).wait();
+}
+
+async function readWorkingProgress(contract, account, member, at) {
+  let level;
+  try {
+    level = Number(await contract.workingLevel(account, at));
+  } catch (error) {
+    // Earlier local membership deployments lack the Working Matrix selector.
+    if (error.code === "CALL_EXCEPTION" && error.data === "0x") return null;
+    throw error;
+  }
+
+  const upgradeLevels = Array.from({ length: Math.max(0, Math.min(15, level + 1) - 1) }, (_, index) => index + 2);
+  const [seats, earned, upgrades] = await Promise.all([
+    level ? contract.workingSeats(account, level, at) : 0n,
+    contract.workingEarned(account, at),
+    Promise.all(upgradeLevels.map(async (upgradeLevel) => {
+      const entry = await contract.workingUpgrades(account, upgradeLevel, at);
+      if (entry.funding === 0n || entry.placedUnder !== ZeroAddress) return null;
+      const plan = await contract.workingPlan(upgradeLevel, at);
+      return { level: upgradeLevel, funding: entry.funding, required: plan.entryAmount };
+    })),
+  ]);
+  return { level, seats, earned, pending: upgrades.filter(Boolean), hasSponsor: member.sponsor !== ZeroAddress };
+}
+
+async function readNonWorkingProgress(contract, id, at) {
+  let slot;
+  let completedReserve;
+  try {
+    [slot, completedReserve] = await Promise.all([
+      contract.nonWorkingSlotOne(id, at),
+      contract.nonWorkingCompletedReserve(at),
+    ]);
+  } catch (error) {
+    // Earlier local deployments only expose the Non-Working reserve.
+    if (error.code === "CALL_EXCEPTION" && error.data === "0x") return null;
+    throw error;
+  }
+  let current;
+  try {
+    current = await contract.nonWorkingProgress(id, at);
+  } catch (error) {
+    if (error.code !== "CALL_EXCEPTION" || error.data !== "0x") throw error;
+  }
+  return { id, slot, completedReserve, current };
+}
+
+async function readClubEligibility(contract, account, at) {
+  try {
+    return await contract.clubEligibility(account, at);
+  } catch (error) {
+    if (error.code === "CALL_EXCEPTION" && error.data === "0x") return null;
+    throw error;
+  }
+}
+
+async function readPoolIncome(pools, membership, account, highest, at) {
+  let claimable;
+  try {
+    claimable = await pools.poolClaimable(account, at);
+  } catch (error) {
+    if (error.code === "CALL_EXCEPTION" && error.data === "0x") return null;
+    throw error;
+  }
+  const [progress, withdrawal, levelEarned] = await Promise.all([
+    Promise.all(Array.from({ length: highest }, (_, index) => pools.poolProgress(index + 1, account, at))),
+    membership.previewWithdrawal(claimable, at),
+    Promise.all(Array.from({ length: highest }, (_, index) => pools.poolLevelEarned(account, index + 1, at)))
+      .catch((error) => {
+        if (error.code === "CALL_EXCEPTION" && error.data === "0x") return null;
+        throw error;
+      }),
+  ]);
+  return { claimable, progress, withdrawal, levelEarned };
+}
+
+export function useMembership() {
+  const [account, setAccount] = useState("");
+  const [sponsor, setSponsor] = useState(() => new URLSearchParams(location.search).get("ref") ?? "");
+  const [data, setData] = useState(null);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const active = Boolean(data?.member.id);
+
+  useEffect(() => {
+    const ethereum = window.ethereum;
+    const changed = (accounts) => {
+      setData(null);
+      setNotice("");
+      setAccount(accounts[0] ?? "");
+    };
+    const networkChanged = () => {
+      setData(null);
+      setRevision((current) => current + 1);
+    };
+    ethereum?.request({ method: "eth_accounts" }).then(changed).catch(() => {});
+    ethereum?.on?.("accountsChanged", changed);
+    ethereum?.on?.("chainChanged", networkChanged);
+    return () => {
+      ethereum?.removeListener?.("accountsChanged", changed);
+      ethereum?.removeListener?.("chainChanged", networkChanged);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!account || !address) return;
+    let current = true;
+    async function load() {
+      try {
+        const provider = await providerForMembership();
+        const contract = new Contract(address, membershipAbi, provider);
+        const blockTag = await provider.getBlockNumber();
+        const at = { blockTag };
+        const [member, count, earned, claimable, team, crown, diamond, development] = await Promise.all([
+          contract.members(account, at), contract.memberCount(at), contract.directEarned(account, at),
+          contract.claimable(account, at), contract.referralTeam(account, at), contract.crownReserve(at),
+          contract.diamondReserve(at), contract.developmentReserve(at),
+        ]);
+        const [working, nonWorking, withdrawal, progress, nonWorkingProgress, clubs] = await Promise.all([
+          contract.matrixLedger(false, member.id, at), contract.matrixLedger(true, member.id, at),
+          contract.previewWithdrawal(claimable, at),
+          readWorkingProgress(contract, account, member, at),
+          readNonWorkingProgress(contract, member.id, at),
+          readClubEligibility(contract, account, at),
+        ]);
+        let poolStatus;
+        let poolError;
+        if (poolsAddress) {
+          try {
+            const pools = await poolsFor(provider, at);
+            const [highest, prices] = await Promise.all([
+              pools.highestPool(account, at),
+              Promise.all(poolReferencePrices.map((_, index) => pools.poolPrice(index + 1, at))),
+            ]);
+            poolStatus = { highest: Number(highest), prices, income: await readPoolIncome(pools, contract, account, Number(highest), at) };
+          } catch (failure) {
+            poolError = failure.shortMessage ?? failure.message;
+          }
+        }
+        if (current) {
+          setData({ member, count, earned, claimable, team, crown, diamond, development, working, nonWorking, withdrawal, poolStatus, poolError,
+            progress, nonWorkingProgress, clubs,
+          });
+          setError("");
+        }
+      } catch (failure) {
+        if (current) {
+          setData(null);
+          setError(failure.shortMessage ?? failure.message);
+        }
+      }
+    }
+    load();
+    const refresh = window.setInterval(load, 15000);
+    return () => { current = false; window.clearInterval(refresh); };
+  }, [account, revision]);
+
+  async function connect() {
+    try {
+      if (!window.ethereum) throw new Error("Install an EVM wallet to connect.");
+      const [wallet] = await window.ethereum.request({ method: "eth_requestAccounts" });
+      setAccount(wallet ?? "");
+      setError("");
+    } catch (failure) {
+      setError(failure.shortMessage ?? failure.message);
+    }
+  }
+
+  async function submit(action, poolId) {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const provider = await providerForMembership();
+      const signer = await provider.getSigner(account);
+      const contract = new Contract(address, membershipAbi, signer);
+      if (action === "join") {
+        const referrer = sponsor.trim();
+        if (!isAddress(referrer) || referrer.toLowerCase() === account.toLowerCase()) {
+          throw new Error("Enter an active sponsor wallet address.");
+        }
+        if (!(await contract.members(referrer)).id) throw new Error("This sponsor has no active membership.");
+        const [tokenAddress, price] = await Promise.all([contract.paymentToken(), contract.JOIN_PRICE()]);
+        await approvePayment(signer, tokenAddress, address, price);
+        await (await contract.join(referrer)).wait();
+      } else if (action === "pool") {
+        const pools = await poolsFor(signer);
+        const [member, highest, price, tokenAddress] = await Promise.all([
+          contract.members(account), pools.highestPool(account), pools.poolPrice(poolId), pools.paymentToken(),
+        ]);
+        if (!member.id || poolId !== Number(highest) + 1) {
+          throw new Error("Register and join the preceding pools before paying for this entry.");
+        }
+        await approvePayment(signer, tokenAddress, poolsAddress, price);
+        await (await pools.joinPool(poolId)).wait();
+      } else if (action === "working") {
+        await (await contract.processWorkingUpgrade(account, poolId)).wait();
+      } else if (action === "pool-upgrade" || action === "pool-withdraw") {
+        const pools = await poolsFor(signer);
+        const tx = action === "pool-upgrade" ? await pools.processPoolUpgrade(poolId) : await pools.withdrawPoolIncome();
+        await tx.wait();
+      } else {
+        await (await contract.withdraw()).wait();
+      }
+      setRevision((current) => current + 1);
+      const messages = {
+        join: "Membership activated.",
+        pool: `Pool ${poolId} joined.`,
+        "pool-upgrade": "Upgrade queue checked.",
+        "pool-withdraw": "Pool income withdrawal confirmed.",
+        working: "Placement search recorded. Check your updated status.",
+        withdraw: "Withdrawal confirmed.",
+      };
+      setNotice(messages[action]);
+    } catch (failure) {
+      setError(failure.shortMessage ?? failure.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return { account, sponsor, setSponsor, data, error, notice, busy, active, connect, submit, revision,
+    configured: Boolean(address), poolsConfigured: Boolean(poolsAddress) };
+}
+
+export function WorkingProgress({ progress, busy, submit }) {
+  if (!progress?.level) return null;
+  const { level, seats, earned, pending, hasSponsor } = progress;
+  return <div className="reward-lines">
+    <p><span>Working level</span><b>{level}</b></p>
+    <p><span>{level === 1 ? "Level 1 entries · first upgrade at 2" : "Entries at current level"}</span>
+      <b>{seats.toString()}{level > 1 ? ` / ${level + 1}` : ""}</b></p>
+    <p><span>Working income credited</span><b>{amount(earned)}</b></p>
+    {pending.map((upgrade) => {
+      if (upgrade.funding < upgrade.required) {
+        return <p key={upgrade.level}><span>Level {upgrade.level} funding pending</span><b>{amount(upgrade.funding)} / {amount(upgrade.required)}</b></p>;
+      }
+      if (!hasSponsor) return <p key={upgrade.level}>Level {upgrade.level} entry held. The root has no upline.</p>;
+      return <button key={upgrade.level} className="ghost" disabled={busy} onClick={() => submit("working", upgrade.level)}>Process Level {upgrade.level} entry</button>;
+    })}
+  </div>;
+}
+
+export function NonWorkingProgress({ progress }) {
+  if (!progress) return null;
+  const { id, slot, completedReserve, current } = progress;
+  return <div className="reward-lines">
+    <p><span>Global Slot 1 queue head</span><b>Member #{slot.queueHead.toString()}</b></p>
+    {id > 0n && <>
+      <p><span>Your Slot 1 places</span><b>{slot.seats.toString()} / 2</b></p>
+      {slot.placedUnder > 0n && <p><span>Your entry was placed under</span><b>Member #{slot.placedUnder.toString()}</b></p>}
+      <p><span>Your Slot 1 turnover</span><b>{amount(slot.heldTurnover)}</b></p>
+      {current ? <>
+        <p><span>Current slot</span><b>{current.activeSlot.toString()}{current.finished ? " · Finished" : ""}</b></p>
+        <p><span>Places in current slot</span><b>{current.filled.toString()} / {(current.activeSlot + 1n).toString()}</b></p>
+        <p><span>Current slot queue head</span><b>{current.head ? `Member #${current.head}` : "—"}</b></p>
+        <p><span>Non-Working income credited</span><b>{amount(current.earned)}</b></p>
+        {current.blockedFunding > 0n && <p><span>Pending upgrade funding held</span><b>{amount(current.blockedFunding)}</b></p>}
+      </> : slot.seats === 2n && <p>Slot 1 complete. This deployment supports Slot 1 placement.</p>}
+    </>}
+    <p><span>Global completed-slot funds held</span><b>{amount(completedReserve)}</b></p>
+  </div>;
+}
+
+export function ClubStatus({ eligibility }) {
+  return eligibility == null ? "—" : eligibility ? "Qualified" : "Not qualified";
+}
+
+export function PoolMilestoneStatus({ id, status, busy, submit }) {
+  const progress = status?.income?.progress[id - 1];
+  const plan = poolMilestones[id - 1];
+  return <div className="reward-lines">
+    <p><span>Direct milestone · {plan.first} USDT</span><b>{progress ? `${progress.directs}/3` : "—"}</b></p>
+    <p><span>Second-level milestone · {plan.second} USDT</span><b>{progress ? `${progress.secondLevel}/9` : "—"}</b></p>
+    {status?.income?.levelEarned && <p><span>Ten-level income credited</span><b>{amount(status.income.levelEarned[id - 1])}</b></p>}
+    {progress?.secondPaid && id < 7 && status.highest === id &&
+      <button className="ghost" disabled={busy} onClick={() => submit("pool-upgrade", id)}>Check funded upgrade</button>}
+  </div>;
+}
+
+export function PoolWithdrawal({ status, busy, submit }) {
+  const income = status?.income;
+  if (!income) return null;
+  return <div className="reward-lines">
+    <p><span>Pool income available (gross)</span><b>{amount(income.claimable)}</b></p>
+    <p><span>Net after 20% deduction</span><b>{amount(income.withdrawal.net)}</b></p>
+    <button className="ghost" disabled={busy || !income.claimable} onClick={() => submit("pool-withdraw")}>Withdraw pool income</button>
+  </div>;
+}
+
+export function PoolUnlockPopup({ account, status }) {
+  const [dismissed, setDismissed] = useState([]);
+  const dialog = React.useRef(null);
+  const keys = status?.income?.progress.map((progress, index) => progress.firstPaid
+    ? `pool-unlock:${chainId}:${poolsAddress}:${account}:${index + 1}`
+    : null) ?? [];
+  const next = keys.findIndex((key) => {
+    if (!key || dismissed.includes(key)) return false;
+    try { return !localStorage.getItem(key); } catch { return true; }
+  });
+  const popupKey = next < 0 ? null : keys[next];
+  useEffect(() => {
+    if (popupKey && dialog.current && !dialog.current.open) dialog.current.showModal();
+  }, [popupKey]);
+
+  function dismiss() {
+    try { localStorage.setItem(popupKey, "seen"); } catch { /* Keep the in-memory dismissal. */ }
+    setDismissed((previous) => [...previous, popupKey]);
+  }
+
+  if (!popupKey) return null;
+  const id = next + 1;
+  const plan = poolMilestones[next];
+  return <dialog className="pool-unlock-dialog" ref={dialog} aria-labelledby="pool-unlock-title" onClose={dismiss}>
+    <form method="dialog">
+      <h2 id="pool-unlock-title">Pool {id}: {plan.total.toLocaleString()} USDT income path unlocked</h2>
+      <p>Three direct referrals joined this pool. {plan.first} USDT was credited. The other {plan.second.toLocaleString()} USDT is earned when all nine qualifying second-level entries are counted.</p>
+      <button className="primary" autoFocus>Done</button>
+    </form>
+  </dialog>;
+}
+
+export default function MembershipApp() {
+  const getSection = () => sections.find((name) => slug(name) === location.hash.slice(1)) ?? sections[0];
+  const [section, setSection] = useState(getSection);
+  const [history, setHistory] = useState(null);
+  const [historyBefore, setHistoryBefore] = useState(null);
+  const [nextHistoryBefore, setNextHistoryBefore] = useState(null);
+  const [historyError, setHistoryError] = useState("");
+  const { account, sponsor, setSponsor, data, error, notice, busy, active, connect, submit, revision } = useMembership();
+
+  useEffect(() => {
+    const navigate = () => setSection(getSection());
+    window.addEventListener("hashchange", navigate);
+    return () => window.removeEventListener("hashchange", navigate);
+  }, []);
+
+  useEffect(() => { setHistoryBefore(null); }, [account]);
+
+  useEffect(() => {
+    if (!historyUrl || !account || section !== "Transaction History") return;
+    const controller = new AbortController();
+    setHistory(null);
+    setHistoryError("");
+    const url = new URL(historyUrl, location.origin);
+    url.searchParams.set("wallet", account);
+    if (historyBefore !== null) url.searchParams.set("before", String(historyBefore));
+    fetch(url, { signal: controller.signal })
+      .then((response) => {
+        if (!response.ok) throw new Error("History service is unavailable.");
+        return response.json();
+      })
+      .then(({ events, nextBefore }) => {
+        setHistory(events);
+        setNextHistoryBefore(nextBefore);
+      })
+      .catch((failure) => {
+        if (!controller.signal.aborted) setHistoryError(failure.message);
+      });
+    return () => controller.abort();
+  }, [account, section, revision, historyBefore]);
+
+  function poolCards(firstPoolOnly) {
+    const displayedPrices = firstPoolOnly ? poolReferencePrices.slice(0, 1) : poolReferencePrices;
+    return <>
+      <p>Each pool counts the first three direct entries and three entries per branch at level two. Completing those milestones credits income and queues the next funded upgrade.</p>
+      {data && !active && <p><a href="#my-membership">Register with a sponsor before joining a pool →</a></p>}
+      {data?.poolError && <p role="alert">{data.poolError}</p>}
+      {!poolsAddress && <p>The pool contract has not been configured for this preview.</p>}
+      <div className="membership-pools">{displayedPrices.map((referencePrice, index) => {
+        const poolId = index + 1;
+        const status = data?.poolStatus;
+        const joined = status && status.highest >= poolId;
+        const next = status && status.highest + 1 === poolId;
+        const price = status ? formatUnits(status.prices[index], 6).replace(/\.0$/, "") : referencePrice;
+        const label = joined ? "Joined" : status && !next ? "Previous pool required" : `Join for ${price} USDT`;
+        return <article key={poolId}><h2>Pool {poolId}</h2><p>{price} USDT</p>
+          {joined && <PoolMilestoneStatus id={poolId} status={data?.poolStatus} busy={busy} submit={submit}/>}
+          <button className="primary" disabled={!active || !next || busy} onClick={() => submit("pool", poolId)}>{label}</button></article>;
+      })}</div>
+      <PoolWithdrawal status={data?.poolStatus} busy={busy} submit={submit}/>
+      {firstPoolOnly && <p><a href="#seven-fix-pools">View all seven pools →</a></p>}
+    </>;
+  }
+
+  function renderSection() {
+    switch (section) {
+      case "Dashboard":
+        return <><p>View your membership, referral income and the two separate matrix ledgers.</p>
+          <dl><dt>Registered IDs</dt><dd>{data?.count.toString() ?? "—"}</dd>
+            <dt>Membership</dt><dd>{active ? `ID #${data.member.id}` : data ? "Available" : "—"}</dd>
+            <dt>Gross available to withdraw</dt><dd>{amount(data?.claimable)}</dd></dl>
+          <a href="#my-membership">Open membership →</a></>;
+      case "My Membership":
+        return <><p>One $25 payment. $10 Working Matrix · $9 Non-Working Matrix · $5 Direct · $1 Crown.</p>
+          {active ? <dl><dt>Member ID</dt><dd>{data.member.id.toString()}</dd>
+            <dt>Sponsor</dt><dd>{data.member.sponsor === ZeroAddress ? "Genesis member" : data.member.sponsor}</dd>
+            <dt>Referral link</dt><dd><a href={`?ref=${account}#my-membership`}>{`${location.origin}/?ref=${account}#my-membership`}</a></dd>
+            <dt>Optional upgrade</dt><dd><a href="#optional-upgrade">Go to Pool 1 · 15 USDT →</a></dd></dl>
+            : <form onSubmit={(event) => { event.preventDefault(); submit("join"); }}>
+              <label htmlFor="membership-sponsor">Sponsor wallet</label>
+              <input id="membership-sponsor" value={sponsor} onChange={(event) => setSponsor(event.target.value)} placeholder="0x…" required />
+              <button className="primary" disabled={busy || !data}>Approve & join for $25</button>
+            </form>}</>;
+      case "Working Hybrid Matrix":
+        return <><p>Level 1 accepts unlimited direct entries and upgrades after the first two. Higher levels count direct entries and spillovers, and require the level number plus one.</p>
+          <WorkingProgress progress={data?.progress} busy={busy} submit={submit}/>
+          <dl><dt>Pending upgrade entries</dt><dd>{data?.working.pendingPlacements.toString() ?? "—"}</dd>
+            <dt>Working reserve</dt><dd>{amount(data?.working.reserve)}</dd></dl></>;
+      case "Non-Working Matrix": {
+        const ledger = data?.nonWorking;
+        return <><p>Paid registrations fill the oldest open Slot 1 place globally, regardless of sponsor. Each member completes Slot 1 after two entries.</p>
+          <NonWorkingProgress progress={data?.nonWorkingProgress}/>
+          <dl><dt>Your funded allocation</dt><dd>{amount(ledger?.funded)}</dd>
+            <dt>Contract reserve</dt><dd>{amount(ledger?.reserve)}</dd></dl></>;
+      }
+      case "Direct Income":
+        return <><p>$5 per direct registration.</p><dl><dt>Direct members</dt><dd>{data?.team[0].toString() ?? "—"}</dd>
+          <dt>Total direct income credited</dt><dd>{amount(data?.earned)}</dd></dl></>;
+      case "Double Direct":
+        return <p>Payouts are pending approval of the $8 and $12 eligibility rules and funding source.</p>;
+      case "Triple Level Income":
+        return <><p>Three qualifying directs unlock the five listed rates. The turnover base and qualifying rules await approval.</p>
+          <ul>{[10, 5, 2, 2, 1].map((rate, index) => <li key={index}>Level {index + 1} · {rate}%</li>)}</ul></>;
+      case "Working Matrix Income":
+        return <><p>Completed levels credit 80% to the member and 10% each to their first and second sponsor after retaining the next upgrade amount. The table shows the plan; the ledger shows balances earned.</p>
+          <WorkingProgress progress={data?.progress} busy={busy} submit={submit}/>
+          <div className="membership-table"><table><thead><tr>{["Slot", "Team", "ID amount", "Turnover", "Auto upgrade", "Income"].map((label) => <th scope="col" key={label}>{label}</th>)}</tr></thead>
+            <tbody>{matrixReference.map((row, index) => <tr key={index}><th scope="row">{index + 1}</th>
+              {row.map((value, column) => <td key={column}>{value.toLocaleString()}</td>)}</tr>)}</tbody></table></div></>;
+      case "Non-Working Matrix Income":
+        return <><p>Amounts per completed slot, in USDT. Slot 6 reserves 288 USDT for Slot 7. The combined 10% share is divided equally among uplines 2–5. Missing shares stay in reserve.</p>
+          <div className="membership-table"><table><thead><tr>{["Slot", "Team", "Entry", "Turnover", "Upgrade or Assurance", "Member", "First level", "Levels 2–5 total", "Per upline 2–5"].map((label) => <th scope="col" key={label}>{label}</th>)}</tr></thead>
+            <tbody>{nonWorkingReference.map(({ slot, team, entry, turnover, retained, memberIncome, share }) =>
+              <tr key={slot}><th scope="row">{slot}</th><td>{team}</td>
+                {[entry, turnover, retained, memberIncome, share, share, share / 4].map((value, index) => <td key={index}>{value.toLocaleString()}</td>)}</tr>)}</tbody></table></div></>;
+      case "Diamond Club":
+        return <><p>Qualification uses registered referrals or matrix progress, depending on the club. Weekly payouts await approval.</p>
+          <dl><dt>Blue Diamond · 3 level-one IDs</dt><dd>{data?.team[0].toString() ?? "—"}</dd>
+            <dt>Royal Diamond · 9 level-two IDs</dt><dd>{data?.team[1].toString() ?? "—"}</dd>
+            <dt>Supreme Diamond · 27 level-three IDs</dt><dd>{data?.team[2].toString() ?? "—"}</dd>
+            <dt><a href="#non-working-club">Non-Working Club · no direct referrals</a></dt><dd><ClubStatus eligibility={data?.clubs?.nonWorkingClub}/></dd>
+            <dt><a href="#assurance-club">Assurance Club · reach Level 15</a></dt><dd><ClubStatus eligibility={data?.clubs?.assuranceClub}/></dd>
+            <dt>Diamond withdrawal reserve</dt><dd>{amount(data?.diamond)}</dd></dl></>;
+      case "Non-Working Club":
+        return <><p>Paid members qualify while they have zero direct referrals. Qualification ends after their first direct referral registers.</p>
+          <dl><dt>Your status</dt><dd><ClubStatus eligibility={data?.clubs?.nonWorkingClub}/></dd>
+            <dt>Your direct referrals</dt><dd>{data?.team[0].toString() ?? "—"}</dd></dl></>;
+      case "Assurance Club":
+        return <><p>Reach Working Matrix Level 15 or Non-Working Matrix Slot 15 to qualify.</p>
+          <dl><dt>Your status</dt><dd><ClubStatus eligibility={data?.clubs?.assuranceClub}/></dd>
+            <dt>Working Matrix level</dt><dd>{data?.progress?.level || "—"}</dd>
+            <dt>Non-Working Matrix slot</dt><dd>{active ? data?.nonWorkingProgress?.current?.activeSlot.toString() ?? "—" : "—"}</dd></dl></>;
+      case "Crown Diamond Club":
+        return <dl><dt>Direct registrations toward the six-member threshold</dt><dd>{data?.team[0].toString() ?? "—"}</dd>
+          <dt>Crown membership reserve</dt><dd>{amount(data?.crown)}</dd><dt>Weekly settlement</dt><dd>Pending approval</dd></dl>;
+      case "Withdrawals":
+        return <><dl><dt>Gross available</dt><dd>{amount(data?.claimable)}</dd>
+          <dt>Diamond allocation · 15%</dt><dd>{amount(data?.withdrawal.diamond)}</dd>
+          <dt>Development allocation · 5%</dt><dd>{amount(data?.withdrawal.development)}</dd>
+          <dt>Net withdrawal · 80%</dt><dd>{amount(data?.withdrawal.net)}</dd></dl>
+          <button className="primary" disabled={busy || !data?.claimable} onClick={() => submit("withdraw")}>Withdraw available income</button></>;
+      case "Transaction History":
+        return <>{!historyUrl ? <p>Configure the history API to display recorded transactions.</p> :
+          !account ? <p>Connect a wallet to load its transactions.</p> :
+          historyError ? <p role="alert">{historyError}</p> :
+          !history ? <p>Loading verified events…</p> :
+          <>{history.length === 0 ? <p>No events found in this block range.</p> :
+            <ul className="membership-events">{history.map((event) => <li key={`${event.transactionHash}:${event.logIndex}`}><strong>{event.name}</strong> · Block {event.blockNumber}<code>{event.transactionHash}</code></li>)}</ul>}
+            {nextHistoryBefore !== null && <button className="primary" onClick={() => setHistoryBefore(nextHistoryBefore)}>View older blocks</button>}
+            {historyBefore !== null && <button className="primary" onClick={() => setHistoryBefore(null)}>Back to latest</button>}</>}</>;
+      case "Optional Upgrade":
+        return poolCards(true);
+      case "Seven Fix Pools":
+        return poolCards(false);
+      case "Ten-Level Upgrade Income":
+        return <><p>Each paid entry or funded auto-upgrade credits the listed amount to eligible uplines. An upline must already have the same pool active. Eligible uplines keep their actual referral depth.</p>
+          <dl><dt>Lifetime ten-level income credited</dt><dd>{amount(data?.poolStatus?.income?.levelEarned?.reduce((total, value) => total + value, 0n))}</dd></dl>
+          <div className="membership-table"><table><thead><tr><th scope="col">Level</th>
+            {poolReferencePrices.map((_, index) => <th scope="col" key={index}>Pool {index + 1}</th>)}</tr></thead>
+            <tbody>{poolIncomeReference.map((row, index) => <tr key={index}><th scope="row">{index + 1}</th>
+              {row.map((value, column) => <td key={column}>{value.toFixed(2)}</td>)}</tr>)}</tbody></table></div></>;
+    }
+  }
+
+  return <div className="membership-shell">
+    <aside className="membership-sidebar"><a className="membership-brand" href="/">Digital <strong>Future</strong></a>
+      <nav aria-label="Dashboard sections">{sections.map((name) => <a key={name} href={`#${slug(name)}`} aria-current={section === name ? "page" : undefined}>{name}</a>)}</nav>
+    </aside>
+    <div className="membership-main">
+      <div className="membership-header"><span>Web3 membership</span><button className="wallet-button" onClick={connect}>{account ? `${account.slice(0, 6)}…${account.slice(-4)}` : "Connect wallet"}</button></div>
+      {!address && <p className="membership-notice">Part A preview. Connect a configured local deployment to register or withdraw.</p>}
+      {error && <p className="membership-notice" role="alert">{error}</p>}
+      {notice && <p className="membership-notice" role="status">{notice}</p>}
+      <section className="membership-panel"><h1>{section}</h1>{renderSection()}</section>
+      <PoolUnlockPopup account={account} status={data?.poolStatus}/>
+    </div>
+  </div>;
+}
