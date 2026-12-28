@@ -5,10 +5,15 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {DigitalFutureMembership} from "./DigitalFutureMembership.sol";
+import {Checkpoints} from "@openzeppelin/contracts/utils/structs/Checkpoints.sol";
+import {ClubHistory} from "./ClubHistory.sol";
+import {WeeklyClub} from "./WeeklyClub.sol";
 
 /// @notice Optional pool entry, team income and funded sequential upgrades.
 contract DigitalFuturePools is ReentrancyGuard {
     using SafeERC20 for IERC20;
+    using ClubHistory for Checkpoints.Trace256;
+    using WeeklyClub for WeeklyClub.State;
 
     DigitalFutureMembership public immutable membership;
     IERC20 public immutable paymentToken;
@@ -37,6 +42,9 @@ contract DigitalFuturePools is ReentrancyGuard {
     uint256 public poolLiability;
     uint256 public diamondReserve;
     uint256 public developmentReserve;
+    Checkpoints.Trace256 private clubInflow;
+    Checkpoints.Trace256 private eachClubInflow;
+    WeeklyClub.State private weeklyClubs;
 
     event PoolJoined(address indexed member, uint8 indexed poolId, uint256 amount);
     event PoolIncomeUnlocked(address indexed member, uint8 indexed poolId, uint256 incomePath);
@@ -45,6 +53,7 @@ contract DigitalFuturePools is ReentrancyGuard {
     event PoolUpgradeQueued(address indexed member, uint8 indexed fromPool);
     event PoolAutoUpgraded(address indexed member, uint8 indexed fromPool, uint8 indexed toPool, uint256 amount);
     event PoolIncomeWithdrawn(address indexed member, uint256 gross, uint256 net, uint256 diamond, uint256 development);
+    event PoolClubPayoutClaimed(address indexed member, uint256 indexed close, uint256 amount);
 
     error MembershipRequired();
     error InvalidPool();
@@ -56,6 +65,7 @@ contract DigitalFuturePools is ReentrancyGuard {
     constructor(DigitalFutureMembership membership_) {
         membership = membership_;
         paymentToken = membership_.paymentToken();
+        weeklyClubs.initialize();
     }
 
     function poolPrice(uint8 poolId) public view returns (uint256) {
@@ -111,6 +121,37 @@ contract DigitalFuturePools is ReentrancyGuard {
         _processUpgrade(poolId);
     }
 
+    function poolClubPeriod(uint256 start, uint256 close) external view returns (uint256 diamond, uint256 perWithdrawalClub) {
+        ClubHistory.validateWindow(start, close);
+        return (clubInflow.deposits(start, close), eachClubInflow.deposits(start, close));
+    }
+
+    function nextClubClose() external view returns (uint256) {
+        return weeklyClubs.nextClose;
+    }
+
+    function settleClubWeek() external {
+        uint256 close = weeklyClubs.nextClose;
+        (, uint256[6] memory counts) = membership.clubSnapshot(address(0), close);
+        uint256 perClub = eachClubInflow.deposits(close - WeeklyClub.WEEK, close);
+        weeklyClubs.settle(WeeklyClub.allocations(perClub, 0), counts);
+    }
+
+    function previewClubPayout(address account, uint256 close)
+        external view returns (uint256 diamond, uint256 crown, bool settled, bool claimed)
+    {
+        (uint8 flags,) = membership.clubSnapshot(account, close);
+        return weeklyClubs.preview(account, close, flags);
+    }
+
+    function claimClubPayout(uint256 close) external nonReentrant {
+        (uint8 flags,) = membership.clubSnapshot(msg.sender, close);
+        (uint256 diamond,) = weeklyClubs.claim(msg.sender, close, flags);
+        diamondReserve -= diamond;
+        _sendExact(msg.sender, diamond);
+        emit PoolClubPayoutClaimed(msg.sender, close, diamond);
+    }
+
     function withdrawPoolIncome() external nonReentrant {
         uint256 gross = poolClaimable[msg.sender];
         if (gross == 0) revert NothingToWithdraw();
@@ -118,11 +159,17 @@ contract DigitalFuturePools is ReentrancyGuard {
         poolClaimable[msg.sender] = 0;
         poolLiability -= gross;
         diamondReserve += diamond;
+        clubInflow.add(diamond);
+        eachClubInflow.add(membership.withdrawalClubShare(gross));
         developmentReserve += development;
-        uint256 balanceBefore = paymentToken.balanceOf(msg.sender);
-        paymentToken.safeTransfer(msg.sender, net);
-        if (paymentToken.balanceOf(msg.sender) != balanceBefore + net) revert InexactTransfer();
+        _sendExact(msg.sender, net);
         emit PoolIncomeWithdrawn(msg.sender, gross, net, diamond, development);
+    }
+
+    function _sendExact(address to, uint256 amount) private {
+        uint256 balanceBefore = paymentToken.balanceOf(to);
+        paymentToken.safeTransfer(to, amount);
+        if (paymentToken.balanceOf(to) != balanceBefore + amount) revert InexactTransfer();
     }
 
     function _activate(address member, uint8 poolId, uint256 price) private {

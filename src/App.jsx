@@ -351,6 +351,7 @@ function App() {
             <p><a href="?view=details#non-working-club">Non-Working Club · zero direct referrals</a><b><ClubStatus eligibility={data?.clubs?.nonWorkingClub}/></b></p>
             <p><a href="?view=details#assurance-club">Assurance Club · reach Level 15</a><b><ClubStatus eligibility={data?.clubs?.assuranceClub}/></b></p>
           </div>
+          <a className="text-button" href="?view=details#weekly-club-payouts">Weekly club payouts <ArrowUpRight size={14}/></a>
         </section>
 
         <section className="trust-strip reveal">

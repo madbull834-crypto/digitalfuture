@@ -51,6 +51,7 @@ createServer(async (request, response) => {
       membership.filters.Registered(null, wallet),
       membership.filters.DirectCredited(wallet),
       membership.filters.Withdrawn(wallet),
+      membership.filters.ClubPayoutClaimed(wallet),
       membership.filters.WorkingReward(wallet),
       membership.filters.WorkingPlaced(wallet),
     ];
@@ -61,6 +62,7 @@ createServer(async (request, response) => {
       pools.queryFilter(pools.filters.PoolLevelIncomeCredited(wallet), fromBlock, toBlock),
       pools.queryFilter(pools.filters.PoolAutoUpgraded(wallet), fromBlock, toBlock),
       pools.queryFilter(pools.filters.PoolIncomeWithdrawn(wallet), fromBlock, toBlock),
+      pools.queryFilter(pools.filters.PoolClubPayoutClaimed(wallet), fromBlock, toBlock),
     );
     const member = await membership.members(wallet, { blockTag: toBlock });
     if (member.id > 0n) {

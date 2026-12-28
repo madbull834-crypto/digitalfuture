@@ -1,5 +1,6 @@
 const { expect } = require("chai");
 const { ethers } = require("hardhat");
+const { time } = require("@nomicfoundation/hardhat-network-helpers");
 
 describe("DigitalFutureMembership", function () {
   const dollars = (value) => ethers.parseUnits(value, 6);
@@ -64,6 +65,65 @@ describe("DigitalFutureMembership", function () {
     expect((await fixture.clubEligibility(genesis.address)).assuranceClub).to.equal(true);
     await fixture.setMatrixProgress(genesis.address, 14, 15);
     expect((await fixture.clubEligibility(genesis.address)).assuranceClub).to.equal(true);
+  });
+
+  it("snapshots club qualification and records the 3% and Crown contributions in their periods", async function () {
+    const { genesis, alice, bob, membership } = await setup();
+    const join = await (await membership.connect(alice).join(genesis.address)).wait();
+    const firstTimestamp = (await ethers.provider.getBlock(join.blockNumber)).timestamp;
+    const referral = await (await membership.connect(bob).join(alice.address)).wait();
+    const boundary = (await ethers.provider.getBlock(referral.blockNumber)).timestamp;
+    const before = await membership.clubPeriod(alice.address, firstTimestamp, boundary);
+    expect(before.eligibility).to.equal(16);
+    expect(before.counts[4]).to.equal(1);
+    expect(before.crown).to.equal(dollars("1"));
+
+    await membership.withdraw();
+    const close = await time.increase(1);
+    const after = await membership.clubPeriod(alice.address, boundary, close);
+    expect(after.eligibility).to.equal(0);
+    expect(after.counts[4]).to.equal(1);
+    expect(after.crown).to.equal(dollars("1"));
+    expect(after.diamond).to.equal(dollars("1.83"));
+    expect(after.perWithdrawalClub).to.equal(dollars("0.366"));
+    await expect(membership.clubPeriod(alice.address, close, close)).to.be.revertedWithCustomError(membership, "InvalidClubWindow");
+  });
+
+  it("closes Sunday at 11:59 IST, pays equal shares, and carries an empty Crown allocation", async function () {
+    const { genesis, alice, bob, membership, token, target } = await setup();
+    const close = await membership.nextClubClose();
+    expect(close % 604800n).to.equal(282540n);
+    await expect(membership.settleClubWeek()).to.be.revertedWithCustomError(membership, "ClubWeekStillOpen");
+    await membership.connect(alice).join(genesis.address);
+    await membership.connect(bob).join(genesis.address);
+    const gross = await membership.claimable(genesis.address);
+    await membership.withdraw();
+    await time.increaseTo(close);
+    await membership.settleClubWeek();
+    const share = gross * 300n / 10000n / 2n;
+    for (const member of [alice, bob]) {
+      expect(await membership.previewClubPayout(member.address, close)).to.deep.equal([share, 0n, true, false]);
+    }
+
+    const signers = await ethers.getSigners();
+    for (const member of signers.slice(4, 8)) {
+      await token.mint(member.address, dollars("25"));
+      await token.connect(member).approve(target, dollars("25"));
+      await membership.connect(member).join(genesis.address);
+    }
+    await expect(membership.connect(alice).claimClubPayout(close)).to.emit(membership, "ClubPayoutClaimed")
+      .withArgs(alice.address, close, share, 0);
+    await expect(membership.connect(alice).claimClubPayout(close)).to.be.revertedWithCustomError(membership, "ClubWeekAlreadyClaimed");
+
+    const followingClose = await membership.nextClubClose();
+    await time.increaseTo(followingClose);
+    await membership.settleClubWeek();
+    const payout = await membership.previewClubPayout(genesis.address, followingClose);
+    expect(payout.diamond).to.equal(gross * 300n / 10000n);
+    expect(payout.crown).to.equal(dollars("6"));
+    const before = await token.balanceOf(genesis.address);
+    await membership.claimClubPayout(followingClose);
+    expect(await token.balanceOf(genesis.address)).to.equal(before + payout.diamond + payout.crown);
   });
 
   it("settles the exact 80/15/5 split without duplicate withdrawals", async function () {

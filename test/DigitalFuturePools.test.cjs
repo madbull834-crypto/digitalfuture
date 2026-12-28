@@ -1,5 +1,6 @@
 const { expect } = require("chai");
 const { ethers } = require("hardhat");
+const { time } = require("@nomicfoundation/hardhat-network-helpers");
 
 describe("DigitalFuturePools", function () {
   it("requires membership, keeps payment optional, and records each of the seven pools once", async function () {
@@ -105,12 +106,23 @@ describe("DigitalFuturePools", function () {
     const [net, diamond, development] = await membership.previewWithdrawal(rootIncome);
     await expect(pools.connect(root).withdrawPoolIncome()).to.emit(pools, "PoolIncomeWithdrawn")
       .withArgs(root.address, rootIncome, net, diamond, development);
+    const close = await time.increase(1);
+    expect(await pools.poolClubPeriod(0, close)).to.deep.equal([diamond, rootIncome * 300n / 10_000n]);
     expect(await token.balanceOf(root.address)).to.equal(net);
     const reserves = await Promise.all(expected.map((_, index) => pools.poolReserve(index + 1)));
     expect(await token.balanceOf(poolAddress)).to.equal(
       reserves.reduce((sum, reserve) => sum + reserve, 0n) + await pools.poolLiability() + diamond + development,
     );
     await expect(pools.connect(root).withdrawPoolIncome()).to.be.revertedWithCustomError(pools, "NothingToWithdraw");
+    const week = await pools.nextClubClose();
+    await time.increaseTo(week);
+    await pools.settleClubWeek();
+    const payout = await pools.previewClubPayout(root.address, week);
+    expect(payout.diamond).to.be.greaterThan(0);
+    expect(payout.crown).to.equal(0);
+    await expect(pools.connect(root).claimClubPayout(week)).to.emit(pools, "PoolClubPayoutClaimed")
+      .withArgs(root.address, week, payout.diamond);
+    await expect(pools.connect(root).claimClubPayout(week)).to.be.revertedWithCustomError(pools, "ClubWeekAlreadyClaimed");
   });
 
   it("uses the PDF rates, skips inactive uplines without compression, and stops after depth 10", async function () {

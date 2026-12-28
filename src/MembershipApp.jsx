@@ -11,7 +11,7 @@ const poolsAddress = import.meta.env.VITE_POOLS_ADDRESS;
 const sections = [
   "Dashboard", "My Membership", "Working Hybrid Matrix", "Non-Working Matrix",
   "Direct Income", "Double Direct", "Triple Level Income", "Working Matrix Income",
-  "Non-Working Matrix Income", "Diamond Club", "Non-Working Club", "Assurance Club", "Crown Diamond Club", "Withdrawals",
+  "Non-Working Matrix Income", "Diamond Club", "Non-Working Club", "Assurance Club", "Crown Diamond Club", "Weekly Club Payouts", "Withdrawals",
   "Optional Upgrade", "Seven Fix Pools", "Ten-Level Upgrade Income", "Transaction History",
 ];
 const slug = (name) => name.toLowerCase().replaceAll(" ", "-");
@@ -314,6 +314,111 @@ export function ClubStatus({ eligibility }) {
   return eligibility == null ? "—" : eligibility ? "Qualified" : "Not qualified";
 }
 
+const weeklyClubNames = ["Blue Diamond", "Royal Diamond", "Supreme Diamond", "Crown Diamond", "Non-Working Club", "Assurance Club"];
+const CLUB_WEEK = 7 * 86400;
+const CLUB_ANCHOR = 3 * 86400 + 6 * 3600 + 29 * 60;
+
+function WeeklyClubReport({ account }) {
+  const [closeInput, setCloseInput] = useState("");
+  const [report, setReport] = useState(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  async function load(event) {
+    event?.preventDefault();
+    setLoading(true);
+    setReport(null);
+    setError("");
+    try {
+      const provider = await providerForMembership();
+      const block = await provider.getBlock("latest");
+      const latestClose = CLUB_ANCHOR + Math.floor((block.timestamp - CLUB_ANCHOR) / CLUB_WEEK) * CLUB_WEEK;
+      const close = closeInput ? Math.floor(new Date(`${closeInput}T11:59:00+05:30`).getTime() / 1000) : latestClose;
+      const start = close - CLUB_WEEK;
+      if (!Number.isSafeInteger(close) || start < 0 || close > block.timestamp || (close - CLUB_ANCHOR) % CLUB_WEEK !== 0) {
+        throw new Error("Choose a Sunday that has already closed at 11:59 a.m. IST.");
+      }
+      const at = { blockTag: block.number };
+      const membership = new Contract(address, membershipAbi, provider);
+      const [current, membershipPayout, nextMembershipClose] = await Promise.all([
+        membership.clubPeriod(account, start, close, at),
+        membership.previewClubPayout(account, close, at),
+        membership.nextClubClose(at),
+      ]);
+      let pools;
+      let poolPayout;
+      let nextPoolClose;
+      if (poolsAddress) {
+        const contract = await poolsFor(provider, at);
+        [pools, poolPayout, nextPoolClose] = await Promise.all([
+          contract.poolClubPeriod(start, close, at),
+          contract.previewClubPayout(account, close, at),
+          contract.nextClubClose(at),
+        ]);
+      }
+      setReport({ start, close, current, pools, membershipPayout, poolPayout, nextMembershipClose, nextPoolClose, timestamp: block.timestamp });
+    } catch (failure) {
+      setError(failure.shortMessage ?? failure.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function transact(scope, action) {
+    setLoading(true);
+    setError("");
+    try {
+      const provider = await providerForMembership();
+      const signer = await provider.getSigner(account);
+      const contract = scope === "Pools"
+        ? await poolsFor(signer)
+        : new Contract(address, membershipAbi, signer);
+      const tx = action === "settle" ? await contract.settleClubWeek() : await contract.claimClubPayout(report.close);
+      await tx.wait();
+      await load();
+    } catch (failure) {
+      setError(failure.shortMessage ?? failure.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return <>
+    <p>Weeks close every Sunday at 11:59 a.m. IST. Each club pays equal shares to members who qualified at the close. Unallocated funds carry forward.</p>
+    {account ? <form onSubmit={load}>
+      <label htmlFor="club-period-close">Closing Sunday (optional)</label>
+      <input id="club-period-close" type="date" value={closeInput} onChange={(event) => setCloseInput(event.target.value)}/>
+      <button className="primary" disabled={loading}>{loading ? "Loading…" : closeInput ? "Load selected week" : "Load latest closed week"}</button>
+    </form> : <p>Connect your wallet to review your eligibility at the selected close.</p>}
+    {error && <p role="alert">{error}</p>}
+    {report && <>
+      <p>{new Date(report.start * 1000).toLocaleString()} → {new Date(report.close * 1000).toLocaleString()}</p>
+      <div className="membership-table"><table>
+        <thead><tr><th scope="col">Club</th><th scope="col">Eligible members</th><th scope="col">Your status</th><th scope="col">Period allocation</th></tr></thead>
+        <tbody>{weeklyClubNames.map((name, index) => {
+          const { current, pools } = report;
+          const allocation = index === 3 ? current.crown : current.perWithdrawalClub + (pools?.perWithdrawalClub ?? 0n);
+          return <tr key={name}><th scope="row">{name}</th><td>{current.counts[index].toString()}</td>
+            <td><ClubStatus eligibility={(current.eligibility & (1n << BigInt(index))) !== 0n}/></td><td>{amount(allocation)}</td></tr>;
+        })}</tbody>
+      </table></div>
+      {[["Membership", report.membershipPayout, report.nextMembershipClose], ["Pools", report.poolPayout, report.nextPoolClose]]
+        .filter(([, payout]) => payout)
+        .map(([scope, payout, nextClose]) => {
+          const total = payout.diamond + payout.crown;
+          return <div key={scope} className="reward-lines">
+            <p><span>{scope} treasury</span><b>{payout.claimed ? "Claimed" : payout.settled ? amount(total) : "Week not settled"}</b></p>
+            <p><span>Next settlement close</span><b>{new Date(Number(nextClose) * 1000).toLocaleString()}</b></p>
+            <button className="ghost" disabled={loading || nextClose > BigInt(report.timestamp)} onClick={() => transact(scope, "settle")}>Settle next closed week</button>
+            <button className="ghost" disabled={loading || !payout.settled || payout.claimed || total === 0n} onClick={() => transact(scope, "claim")}>Claim {scope.toLowerCase()} payout</button>
+          </div>;
+        })}
+      <p>Matrix Assurance contributions tracked separately: {amount(report.current.workingAssurance + report.current.nonWorkingAssurance)}.</p>
+      {!report.pools && <p>The report includes membership contributions. No pool contract is configured for this report.</p>}
+    </>}
+  </>;
+}
+
 export function PoolMilestoneStatus({ id, status, busy, submit }) {
   const progress = status?.income?.progress[id - 1];
   const plan = poolMilestones[id - 1];
@@ -483,7 +588,8 @@ export default function MembershipApp() {
               <tr key={slot}><th scope="row">{slot}</th><td>{team}</td>
                 {[entry, turnover, retained, memberIncome, share, share, share / 4].map((value, index) => <td key={index}>{value.toLocaleString()}</td>)}</tr>)}</tbody></table></div></>;
       case "Diamond Club":
-        return <><p>Qualification uses registered referrals or matrix progress, depending on the club. Weekly payouts await approval.</p>
+        return <><p>Qualification uses registered referrals or matrix progress, depending on the club.</p>
+          <a href="#weekly-club-payouts">Open weekly club payouts →</a>
           <dl><dt>Blue Diamond · 3 level-one IDs</dt><dd>{data?.team[0].toString() ?? "—"}</dd>
             <dt>Royal Diamond · 9 level-two IDs</dt><dd>{data?.team[1].toString() ?? "—"}</dd>
             <dt>Supreme Diamond · 27 level-three IDs</dt><dd>{data?.team[2].toString() ?? "—"}</dd>
@@ -501,7 +607,9 @@ export default function MembershipApp() {
             <dt>Non-Working Matrix slot</dt><dd>{active ? data?.nonWorkingProgress?.current?.activeSlot.toString() ?? "—" : "—"}</dd></dl></>;
       case "Crown Diamond Club":
         return <dl><dt>Direct registrations toward the six-member threshold</dt><dd>{data?.team[0].toString() ?? "—"}</dd>
-          <dt>Crown membership reserve</dt><dd>{amount(data?.crown)}</dd><dt>Weekly settlement</dt><dd>Pending approval</dd></dl>;
+          <dt>Crown membership reserve</dt><dd>{amount(data?.crown)}</dd><dt>Weekly settlement</dt><dd><a href="#weekly-club-payouts">Sunday 11:59 a.m. IST</a></dd></dl>;
+      case "Weekly Club Payouts":
+        return <WeeklyClubReport key={account} account={account}/>;
       case "Withdrawals":
         return <><dl><dt>Gross available</dt><dd>{amount(data?.claimable)}</dd>
           <dt>Diamond allocation · 15%</dt><dd>{amount(data?.withdrawal.diamond)}</dd>

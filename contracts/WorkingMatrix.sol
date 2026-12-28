@@ -99,13 +99,17 @@ abstract contract WorkingMatrix {
 
         if (level == LAST_WORKING_LEVEL) {
             workingAssuranceReserve += retained;
+            _onWorkingAssuranceFunded(retained);
             return;
         }
 
         uint8 next = level + 1;
         (, uint256 price,) = workingPlan(next);
         workingUpgrades[receiver][next].funding = retained;
-        if (retained >= price) workingLevel[receiver] = next;
+        if (retained >= price) {
+            workingLevel[receiver] = next;
+            if (next == LAST_WORKING_LEVEL) _onWorkingAssuranceReached(receiver);
+        }
         ++pendingWorkingEntries;
         emit WorkingUpgradeQueued(receiver, next, retained, price);
     }
@@ -124,4 +128,6 @@ abstract contract WorkingMatrix {
 
     function _workingSponsor(address member) internal view virtual returns (address);
     function _creditWorkingReward(address receiver, uint256 amount) internal virtual;
+    function _onWorkingAssuranceReached(address member) internal virtual;
+    function _onWorkingAssuranceFunded(uint256 amount) internal virtual;
 }

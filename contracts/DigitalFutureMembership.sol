@@ -8,16 +8,23 @@ import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {WorkingMatrix} from "./WorkingMatrix.sol";
 import {NonWorkingMatrix} from "./NonWorkingMatrix.sol";
+import {Checkpoints} from "@openzeppelin/contracts/utils/structs/Checkpoints.sol";
+import {ClubHistory} from "./ClubHistory.sol";
+import {WeeklyClub} from "./WeeklyClub.sol";
 
 /// @notice Part A membership, Working Matrix and reserve accounting.
 contract DigitalFutureMembership is ReentrancyGuard, WorkingMatrix, NonWorkingMatrix {
     using SafeERC20 for IERC20;
+    using Checkpoints for Checkpoints.Trace256;
+    using ClubHistory for Checkpoints.Trace256;
+    using WeeklyClub for WeeklyClub.State;
 
     uint256 public constant JOIN_PRICE = 25e6;
     uint256 public constant WORKING_ALLOCATION = 10e6;
     uint256 public constant DIRECT_REWARD = 5e6;
     uint256 public constant CROWN_ALLOCATION = 1e6;
     uint256 public constant DIAMOND_BPS = 1500;
+    uint256 public constant CLUB_BPS = 300;
     uint256 public constant DEVELOPMENT_BPS = 500;
 
     IERC20 public immutable paymentToken;
@@ -45,10 +52,24 @@ contract DigitalFutureMembership is ReentrancyGuard, WorkingMatrix, NonWorkingMa
     mapping(address => uint256) public nonWorkingClaimable;
     uint256 public totalNetWithdrawn;
 
+    // Flags preserve the existing Blue, Royal, Supreme and Crown bit positions.
+    uint8 private constant NON_WORKING_CLUB = 16;
+    uint8 private constant ASSURANCE_CLUB = 32;
+    mapping(address => Checkpoints.Trace256) private clubFlags;
+    Checkpoints.Trace256[6] private clubCounts;
+    Checkpoints.Trace256 private diamondInflow;
+    Checkpoints.Trace256 private eachClubInflow;
+    Checkpoints.Trace256 private crownInflow;
+    Checkpoints.Trace256 private workingAssuranceInflow;
+    Checkpoints.Trace256 private nonWorkingAssuranceInflow;
+    WeeklyClub.State private weeklyClubs;
+
     event Registered(uint256 indexed id, address indexed member, address indexed sponsor);
     event MembershipAllocated(uint256 indexed id, uint256 workingAmount, uint256 nonWorkingAmount, uint256 directAmount, uint256 crownAmount);
     event DirectCredited(address indexed sponsor, address indexed referral, uint256 amount);
     event ReferralQualificationUpdated(address indexed member, uint8 flags);
+    event ClubEligibilityCheckpoint(address indexed member, uint8 flags);
+    event ClubPayoutClaimed(address indexed member, uint256 indexed close, uint256 diamond, uint256 crown);
     event Withdrawn(address indexed member, uint256 gross, uint256 net, uint256 diamond, uint256 development);
 
     error InvalidConfiguration();
@@ -62,6 +83,7 @@ contract DigitalFutureMembership is ReentrancyGuard, WorkingMatrix, NonWorkingMa
             revert InvalidConfiguration();
         }
         paymentToken = token;
+        weeklyClubs.initialize();
         _register(genesis, address(0));
     }
 
@@ -77,6 +99,7 @@ contract DigitalFutureMembership is ReentrancyGuard, WorkingMatrix, NonWorkingMa
         _registerWorkingEntry(msg.sender, sponsor, WORKING_ALLOCATION);
         _registerNonWorkingEntry(id);
         crownReserve += CROWN_ALLOCATION;
+        crownInflow.add(CROWN_ALLOCATION);
         directEarned[sponsor] += DIRECT_REWARD;
         claimable[sponsor] += DIRECT_REWARD;
         directLiability += DIRECT_REWARD;
@@ -86,7 +109,6 @@ contract DigitalFutureMembership is ReentrancyGuard, WorkingMatrix, NonWorkingMa
         address ancestor = sponsor;
         for (uint256 level; level < 5 && ancestor != address(0); ++level) {
             uint256 count = ++referralCounts[ancestor][level];
-            // Flags track the stated referral thresholds only. No club payments are enabled.
             uint8 flag;
             if (level == 0 && count == 3) flag = 1;
             if (level == 1 && count == 9) flag = 2;
@@ -96,6 +118,7 @@ contract DigitalFutureMembership is ReentrancyGuard, WorkingMatrix, NonWorkingMa
                 referralQualifications[ancestor] |= flag;
                 emit ReferralQualificationUpdated(ancestor, referralQualifications[ancestor]);
             }
+            if (flag != 0 || (level == 0 && count == 1)) _snapshotClubEligibility(ancestor);
             ancestor = members[ancestor].sponsor;
         }
     }
@@ -113,12 +136,82 @@ contract DigitalFutureMembership is ReentrancyGuard, WorkingMatrix, NonWorkingMa
         return referralCounts[account];
     }
 
-    function clubEligibility(address account) external view returns (bool nonWorkingClub, bool assuranceClub) {
+    function _currentClubFlags(address account) private view returns (uint8 flags) {
         uint256 id = members[account].id;
-        if (id == 0) return (false, false);
-        nonWorkingClub = id > 1 && referralCounts[account][0] == 0;
-        assuranceClub = workingLevel[account] == LAST_WORKING_LEVEL
-            || nonWorkingUnlockedSlot[id] == LAST_NON_WORKING_SLOT;
+        if (id == 0) return 0;
+        flags = referralQualifications[account];
+        if (id > 1 && referralCounts[account][0] == 0) flags |= NON_WORKING_CLUB;
+        if (workingLevel[account] == LAST_WORKING_LEVEL || nonWorkingUnlockedSlot[id] == LAST_NON_WORKING_SLOT) {
+            flags |= ASSURANCE_CLUB;
+        }
+    }
+
+    function clubEligibility(address account) external view returns (bool nonWorkingClub, bool assuranceClub) {
+        uint8 flags = _currentClubFlags(account);
+        return ((flags & NON_WORKING_CLUB) != 0, (flags & ASSURANCE_CLUB) != 0);
+    }
+
+    /// @notice Counts are ordered Blue, Royal, Supreme, Crown, Non-Working and Assurance.
+    function clubPeriod(address account, uint256 start, uint256 close)
+        external view returns (
+            uint8 eligibility, uint256[6] memory counts, uint256 diamond, uint256 crown,
+            uint256 workingAssurance, uint256 nonWorkingAssurance, uint256 perWithdrawalClub
+        )
+    {
+        ClubHistory.validateWindow(start, close);
+        (eligibility, counts) = clubSnapshot(account, close);
+        diamond = diamondInflow.deposits(start, close);
+        crown = crownInflow.deposits(start, close);
+        workingAssurance = workingAssuranceInflow.deposits(start, close);
+        nonWorkingAssurance = nonWorkingAssuranceInflow.deposits(start, close);
+        perWithdrawalClub = eachClubInflow.deposits(start, close);
+    }
+
+    function clubSnapshot(address account, uint256 close)
+        public view returns (uint8 eligibility, uint256[6] memory counts)
+    {
+        eligibility = uint8(clubFlags[account].beforeTime(close));
+        for (uint256 i; i < counts.length; ++i) counts[i] = clubCounts[i].beforeTime(close);
+    }
+
+    function nextClubClose() external view returns (uint256) {
+        return weeklyClubs.nextClose;
+    }
+
+    function settleClubWeek() external {
+        uint256 close = weeklyClubs.nextClose;
+        (, uint256[6] memory counts) = clubSnapshot(address(0), close);
+        uint256 start = close - WeeklyClub.WEEK;
+        weeklyClubs.settle(WeeklyClub.allocations(eachClubInflow.deposits(start, close), crownInflow.deposits(start, close)), counts);
+    }
+
+    function previewClubPayout(address account, uint256 close)
+        external view returns (uint256 diamond, uint256 crown, bool settled, bool claimed)
+    {
+        return weeklyClubs.preview(account, close, uint8(clubFlags[account].beforeTime(close)));
+    }
+
+    function claimClubPayout(uint256 close) external nonReentrant {
+        (uint256 diamond, uint256 crown) = weeklyClubs.claim(msg.sender, close, uint8(clubFlags[msg.sender].beforeTime(close)));
+        diamondReserve -= diamond;
+        crownReserve -= crown;
+        _sendExact(msg.sender, diamond + crown);
+        emit ClubPayoutClaimed(msg.sender, close, diamond, crown);
+    }
+
+    function _snapshotClubEligibility(address account) internal {
+        uint8 current = _currentClubFlags(account);
+        uint8 previous = uint8(clubFlags[account].latest());
+        uint8 changed = previous ^ current;
+        if (changed == 0) return;
+        clubFlags[account].push(block.timestamp, current);
+        for (uint8 i; i < 6; ++i) {
+            uint8 flag = uint8(1) << i;
+            if ((changed & flag) == 0) continue;
+            uint256 count = clubCounts[i].latest();
+            clubCounts[i].push(block.timestamp, (current & flag) != 0 ? count + 1 : count - 1);
+        }
+        emit ClubEligibilityCheckpoint(account, current);
     }
 
     function previewWithdrawal(uint256 gross)
@@ -127,6 +220,10 @@ contract DigitalFutureMembership is ReentrancyGuard, WorkingMatrix, NonWorkingMa
         diamond = Math.mulDiv(gross, DIAMOND_BPS, 10_000);
         development = Math.mulDiv(gross, DEVELOPMENT_BPS, 10_000);
         net = gross - diamond - development;
+    }
+
+    function withdrawalClubShare(uint256 gross) public pure returns (uint256) {
+        return Math.mulDiv(gross, CLUB_BPS, 10_000);
     }
 
     function withdraw() external nonReentrant {
@@ -142,12 +239,18 @@ contract DigitalFutureMembership is ReentrancyGuard, WorkingMatrix, NonWorkingMa
         nonWorkingLiability -= nonWorkingShare;
         directLiability -= gross - workingShare - nonWorkingShare;
         diamondReserve += diamond;
+        diamondInflow.add(diamond);
+        eachClubInflow.add(withdrawalClubShare(gross));
         developmentReserve += development;
         totalNetWithdrawn += net;
-        uint256 balanceBefore = paymentToken.balanceOf(msg.sender);
-        paymentToken.safeTransfer(msg.sender, net);
-        if (paymentToken.balanceOf(msg.sender) != balanceBefore + net) revert InexactTransfer();
+        _sendExact(msg.sender, net);
         emit Withdrawn(msg.sender, gross, net, diamond, development);
+    }
+
+    function _sendExact(address to, uint256 amount) private {
+        uint256 balanceBefore = paymentToken.balanceOf(to);
+        paymentToken.safeTransfer(to, amount);
+        if (paymentToken.balanceOf(to) != balanceBefore + amount) revert InexactTransfer();
     }
 
     function _register(address account, address sponsor) private returns (uint256 id) {
@@ -155,6 +258,7 @@ contract DigitalFutureMembership is ReentrancyGuard, WorkingMatrix, NonWorkingMa
         members[account] = Member(id, sponsor, block.timestamp);
         memberWallet[id] = account;
         _openWorkingLevelOne(account);
+        _snapshotClubEligibility(account);
         emit Registered(id, account, sponsor);
     }
 
@@ -170,6 +274,22 @@ contract DigitalFutureMembership is ReentrancyGuard, WorkingMatrix, NonWorkingMa
 
     function _nonWorkingSponsorId(uint256 memberId) internal view override returns (uint256) {
         return members[members[memberWallet[memberId]].sponsor].id;
+    }
+
+    function _onWorkingAssuranceReached(address member) internal override {
+        _snapshotClubEligibility(member);
+    }
+
+    function _onNonWorkingAssuranceReached(uint256 memberId) internal override {
+        _snapshotClubEligibility(memberWallet[memberId]);
+    }
+
+    function _onWorkingAssuranceFunded(uint256 amount) internal override {
+        workingAssuranceInflow.add(amount);
+    }
+
+    function _onNonWorkingAssuranceFunded(uint256 amount) internal override {
+        nonWorkingAssuranceInflow.add(amount);
     }
 
     function _creditNonWorkingReward(uint256 memberId, uint256 amount) internal override {

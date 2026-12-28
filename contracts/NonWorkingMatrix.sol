@@ -136,6 +136,7 @@ abstract contract NonWorkingMatrix {
         if (slot == LAST_NON_WORKING_SLOT) {
             nonWorkingFinished[memberId] = true;
             nonWorkingAssuranceReserve += retained;
+            _onNonWorkingAssuranceFunded(retained);
             nonWorkingCompletedReserve += retained;
             return;
         }
@@ -149,6 +150,7 @@ abstract contract NonWorkingMatrix {
             return;
         }
         nonWorkingUnlockedSlot[memberId] = nextSlot;
+        if (nextSlot == LAST_NON_WORKING_SLOT) _onNonWorkingAssuranceReached(memberId);
         _queueNonWorkingUpgrade(memberId, nextSlot);
     }
 
@@ -176,4 +178,6 @@ abstract contract NonWorkingMatrix {
 
     function _nonWorkingSponsorId(uint256 memberId) internal view virtual returns (uint256);
     function _creditNonWorkingReward(uint256 memberId, uint256 amount) internal virtual;
+    function _onNonWorkingAssuranceReached(uint256 memberId) internal virtual;
+    function _onNonWorkingAssuranceFunded(uint256 amount) internal virtual;
 }
