@@ -8,7 +8,7 @@ if (!MEMBERSHIP_RPC_URL || !isAddress(MEMBERSHIP_ADDRESS ?? "") ||
     !/^\d+$/.test(MEMBERSHIP_CHAIN_ID ?? "") || !Number.isSafeInteger(deploymentBlock) || deploymentBlock < 0) {
   throw new Error("Configure RPC URL, contract address, chain ID and deployment block.");
 }
-const provider = new JsonRpcProvider(MEMBERSHIP_RPC_URL);
+const provider = new JsonRpcProvider(MEMBERSHIP_RPC_URL, undefined, { batchMaxCount: 1 });
 if ((await provider.getNetwork()).chainId !== BigInt(MEMBERSHIP_CHAIN_ID) ||
     (await provider.getCode(MEMBERSHIP_ADDRESS)) === "0x") {
   throw new Error("The membership deployment is unavailable on the configured chain.");
@@ -54,18 +54,23 @@ createServer(async (request, response) => {
       membership.filters.PoolIncomeWithdrawn(wallet),
       membership.filters.PoolClubPayoutClaimed(wallet),
     ];
-    const queries = filters.map((filter) => membership.queryFilter(filter, fromBlock, toBlock));
-    const member = await membership.members(wallet, { blockTag: toBlock });
+    // IDs are permanent. Reading the latest ID also works on non-archive nodes.
+    const member = await membership.members(wallet);
     if (member.id > 0n) {
-      queries.push(
-        membership.queryFilter(membership.filters.NonWorkingPlaced(member.id), fromBlock, toBlock),
-        membership.queryFilter(membership.filters.NonWorkingPlaced(null, member.id), fromBlock, toBlock),
-        membership.queryFilter(membership.filters.NonWorkingSlotCompleted(member.id), fromBlock, toBlock),
-        membership.queryFilter(membership.filters.NonWorkingReward(member.id), fromBlock, toBlock),
+      filters.push(
+        membership.filters.NonWorkingPlaced(member.id),
+        membership.filters.NonWorkingPlaced(null, member.id),
+        membership.filters.NonWorkingSlotCompleted(member.id),
+        membership.filters.NonWorkingReward(member.id),
       );
     }
-    const batches = await Promise.all(queries);
-    const events = batches.flat()
+    // BSC public nodes restrict batched eth_getLogs. Fetch one bounded page,
+    // then apply the original indexed wallet and member filters locally.
+    const topics = await Promise.all(filters.map((filter) => filter.getTopicFilter()));
+    const logs = await membership.queryFilter("*", fromBlock, toBlock);
+    const events = logs
+      .filter((log) => topics.some((pattern) =>
+        pattern.every((topic, index) => topic == null || topic === log.topics[index])))
       .sort((a, b) => b.blockNumber - a.blockNumber || b.index - a.index)
       .map((log) => ({
         name: log.eventName,

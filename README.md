@@ -11,7 +11,7 @@ npm run build
 npm run dev
 ```
 
-The dashboard shows approval status and reference figures without a deployment. For a mock-only integration environment, start `npx hardhat node` in another terminal and run:
+A clean frontend build defaults to the public BSC testnet proxy on chain 97. Custom networks require an explicit proxy address. Rebuild and publish `dist/` after changing Vite variables. For a mock-only integration environment, start `npx hardhat node` in another terminal and run:
 
 ```sh
 npx hardhat run scripts/deploy-membership-local.cjs --network localhost

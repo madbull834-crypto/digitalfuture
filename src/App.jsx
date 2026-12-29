@@ -189,13 +189,12 @@ function Logo() {
 }
 
 function App() {
-  const { account, sponsor, setSponsor, data, error, notice, busy, active, connect, signOut, submit, configured, poolsConfigured } = useMembership();
+  const { member, referral, membershipStatus, networkName, account, sponsor, setSponsor, data, error, notice, busy, active, connect, signOut, submit, configured, poolsConfigured } = useMembership();
   const [mobileNav, setMobileNav] = useState(false);
   const [toast, setToast] = useState("");
   const highestPool = data?.poolStatus?.highest ?? 0;
   const directs = Number(data?.team[0] ?? 0n);
   const claimable = data ? usd(formatUnits(data.claimable, 6)) : "—";
-  const referral = active ? `${location.origin}/?ref=${account}#ticket` : "Register to create a referral link";
   const demo = !configured;
 
   useEffect(() => { if (error || notice) notify(error || notice); }, [error, notice]);
@@ -207,7 +206,7 @@ function App() {
   }
 
   async function copyLink() {
-    if (!active) return notify("Register to create a referral link.");
+    if (!referral) return;
     try {
       await navigator.clipboard.writeText(referral);
       notify("Referral link copied.");
@@ -239,7 +238,7 @@ function App() {
       <header>
         <button className="icon-button menu-button" aria-label="Open menu" onClick={() => setMobileNav(true)}><Menu size={21}/></button>
         <div><p>Decentralized community protocol</p><h1>{greeting()}{account ? `, ${short(account)}` : ""}</h1></div>
-        <div className="header-actions"><span className="network-pill"><span/> {demo ? "Demo network" : "Web3 network"}</span>
+        <div className="header-actions"><span className="network-pill"><span/> {demo ? "Not configured" : networkName}</span>
           {account ? <SignOut account={account} onClick={signOut} disabled={busy}/>
             : <button className="wallet-button" onClick={connect}><Wallet size={17}/>Connect wallet</button>}</div>
       </header>
@@ -251,7 +250,7 @@ function App() {
             <h2>Your network.<br/><em>Your future.</em></h2>
             <p>Register once, earn direct referral rewards, and choose whether to join the seven optional pools.</p>
             <div className="hero-actions">
-              <a className="primary" href={active ? "#pools" : "#ticket"}>{active ? "Explore optional pools" : "Join for $25"}<ChevronRight size={18}/></a>
+              <a className="primary" href={active ? "#pools" : "#ticket"}>{active ? "Explore optional pools" : account && !member ? "Membership status" : "Join for $25"}<ChevronRight size={18}/></a>
               <a className="text-button" href="#ticket">See where $25 goes <ArrowDownToLine size={16}/></a>
             </div>
             <dl className="hero-facts">
@@ -270,7 +269,7 @@ function App() {
         <section className="stat-grid reveal">
           <article className="spot"><div className="stat-icon green"><Users/></div><div><span>Global members</span><strong>{data?.count.toLocaleString() ?? "—"}</strong><small>Registered IDs</small></div></article>
           <article className="spot"><div className="stat-icon cyan"><CircleDollarSign/></div><div><span>Claimable rewards</span><strong>{claimable}</strong><small>Before deductions</small></div></article>
-          <article className="spot"><div className="stat-icon purple"><Network/></div><div><span>Your directs</span><strong>{data ? directs : "—"}</strong><small>{active ? `Member ID #${data.member.id}` : "Join to start growing"}</small></div></article>
+          <article className="spot"><div className="stat-icon purple"><Network/></div><div><span>Your directs</span><strong>{data ? directs : "—"}</strong><small>{active ? `Member ID #${member.id}` : member ? "Join to start growing" : "Membership status pending"}</small></div></article>
           <article className="spot"><div className="stat-icon gold"><Crown/></div><div><span>Crown threshold</span><strong>{data ? `${directs} / 6` : "—"}</strong><div className="mini-bar"><i style={{ width: `${Math.min(100, directs / 6 * 100)}%` }}/></div><small>Weekly settlement pending</small></div></article>
         </section>
 
@@ -280,7 +279,15 @@ function App() {
             <h3>Where your $25 goes</h3>
             <p>Every ticket is split the same way, by the contract, the moment you join. Hover a slice to see its path.</p>
             <TestnetClaim data={data} busy={busy} submit={submit}/>
-            {active ? <a className="text-button" href="#pools">{highestPool === 0 ? "Join Pool 1 for 15 USDT" : "View your pools"} <ArrowUpRight size={15}/></a> :
+            {active ? <>
+              <div className="member-invite">
+                <strong>Your referral link</strong>
+                <button type="button" className="ghost" onClick={copyLink}><Copy size={15}/> Copy referral link</button>
+              </div>
+              <div className="referral-box"><Link2 size={17}/><span>{referral}</span></div>
+              <a className="text-button" href="#pools">{data?.poolStatus && highestPool === 0 ? "Join Pool 1 for 15 USDT" : "View your pools"} <ArrowUpRight size={15}/></a>
+            </> :
+              account && !member ? <p role="status">{membershipStatus}</p> :
               <form className="join-form" onSubmit={(event) => { event.preventDefault(); if (account) submit("join"); else connect(); }}>
                 <label>Sponsor address<input value={sponsor} onChange={(e) => setSponsor(e.target.value)} placeholder="0x…" spellCheck="false" required={Boolean(account)}/></label>
                 <button className="primary" disabled={busy || (Boolean(account) && !data)}>{!account ? "Connect wallet" : busy ? "Please confirm…" : "Approve & join"}</button>
@@ -293,7 +300,7 @@ function App() {
           <section className="panel network-panel reveal spot">
             <div className="section-head">
               <div><span className="section-kicker">Growth engine</span><h3>{incomeMode === "working" ? "Working matrix" : "Non-working matrix"}</h3></div>
-              {incomeMode === "working" && <button className="ghost" onClick={copyLink}><Copy size={15}/> Copy link</button>}
+              {incomeMode === "working" && <button className="ghost" disabled={!referral} onClick={copyLink}><Copy size={15}/> Copy link</button>}
             </div>
             <div className="mode-switch" role="tablist" aria-label="Matrix type">
               <button role="tab" aria-selected={incomeMode === "working"} className={incomeMode === "working" ? "on" : ""} onClick={() => setIncomeMode("working")}><Users size={16}/> Working matrix<small>Grows with your referrals</small></button>
@@ -301,7 +308,7 @@ function App() {
               <i className={incomeMode === "working" ? "" : "right"} aria-hidden="true"/>
             </div>
             {incomeMode === "working" ? <div className="mode-body" key="working">
-              <div className="referral-box"><Link2 size={17}/><span>{referral}</span></div>
+              <div className="referral-box"><Link2 size={17}/><span role="status">{referral || membershipStatus}</span></div>
               <WorkingProgress progress={data?.progress} busy={busy} submit={submit}/>
               <UnlockExplorer directs={directs} account={account}/>
             </div> : <NonWorkingMatrix key="non-working" progress={data?.nonWorkingProgress}/>}

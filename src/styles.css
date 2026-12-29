@@ -200,11 +200,13 @@ header h1 { font-family: 'Space Grotesk'; font-size: 20px; margin: 0; letter-spa
 }
 .ghost:hover { border-color: var(--line-2); color: #fff }
 .referral-box {
-  height: 44px; border-radius: 11px; background: #070b08; border: 1px solid var(--line); display: flex; align-items: center;
-  gap: 10px; padding: 0 14px; color: var(--muted); font-size: 13px; margin-top: 16px;
+  min-height: 44px; height: auto; border-radius: 11px; background: #070b08; border: 1px solid var(--line); display: flex; align-items: center;
+  gap: 10px; padding: 10px 14px; color: var(--muted); font-size: 13px; margin-top: 16px;
 }
 .referral-box svg { color: var(--green); flex: 0 0 auto }
-.referral-box span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.referral-box span { overflow-wrap: anywhere; user-select: all }
+.member-invite { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-top: 20px }
+.member-invite + .referral-box { margin: 8px 0 16px; color: var(--green) }
 
 /* Unlock explorer */
 .direct-slots { margin: 28px auto 22px; text-align: center; position: relative }

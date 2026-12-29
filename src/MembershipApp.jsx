@@ -1,12 +1,15 @@
 import { SignOut, useWalletSession } from "./WalletSession";
 import React, { useEffect, useState } from "react";
-import { BrowserProvider, Contract, formatUnits, isAddress, ZeroAddress } from "ethers";
+import { BrowserProvider, Contract, formatUnits, getAddress, isAddress, ZeroAddress } from "ethers";
 import { membershipAbi, matrixReference, nonWorkingReference, poolIncomeReference, poolMilestones, poolReferencePrices } from "./membership.js";
 import { TOKEN_ABI } from "./contract.js";
 import "./membership.css";
 
-const address = import.meta.env.VITE_MEMBERSHIP_ADDRESS;
-const chainId = import.meta.env.VITE_MEMBERSHIP_CHAIN_ID;
+// A clean server build has no private .env. Only use the public proxy on chain 97.
+const chainId = import.meta.env.VITE_MEMBERSHIP_CHAIN_ID?.trim() || "97";
+const address = import.meta.env.VITE_MEMBERSHIP_ADDRESS?.trim() ||
+  (chainId === "97" ? "0x8e7e3AEcEaB6179D8eA76fb4D727050E19A38db9" : "");
+const networkName = chainId === "97" ? "BSC Testnet" : `Chain ${chainId}`;
 const historyUrl = import.meta.env.VITE_MEMBERSHIP_HISTORY_URL;
 const sections = [
   "Dashboard", "My Membership", "Working Hybrid Matrix", "Non-Working Matrix",
@@ -24,7 +27,7 @@ async function providerForMembership() {
   }
   const provider = new BrowserProvider(window.ethereum);
   if ((await provider.getNetwork()).chainId !== BigInt(chainId)) {
-    throw new Error(`Switch your wallet to chain ${chainId}.`);
+    throw new Error(`Switch your wallet to ${networkName}.`);
   }
   return provider;
 }
@@ -136,9 +139,17 @@ export function useMembership() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
-  const active = Boolean(data?.member.id);
+  const [registration, setRegistration] = useState(null);
+  const member = registration?.account === account ? registration.member : null;
+  const active = Boolean(member?.id);
+  const referral = active ? `${location.origin}${location.pathname}?ref=${getAddress(account)}#ticket` : "";
+  const membershipStatus = !address ? "Membership contract not configured."
+    : !account ? "Connect a wallet to check your membership."
+    : !member ? error || "Checking membership…"
+    : !active ? "Register to create a referral link." : "";
 
   useEffect(() => {
+    setRegistration(null);
     setData(null);
     setError("");
     setNotice("");
@@ -147,6 +158,8 @@ export function useMembership() {
   useEffect(() => {
     const ethereum = window.ethereum;
     const networkChanged = () => {
+      setRegistration(null);
+      setError("");
       setData(null);
       setRevision((current) => current + 1);
     };
@@ -160,13 +173,19 @@ export function useMembership() {
     if (!account || !address) return;
     let current = true;
     async function load() {
+      let checked = false;
       try {
         const provider = await providerForMembership();
         const contract = new Contract(address, membershipAbi, provider);
-        const blockTag = await provider.getBlockNumber();
-        const at = { blockTag };
-        const [member, count, earned, claimable, team, crown, diamond, development] = await Promise.all([
-          contract.members(account, at), contract.memberCount(at), contract.directEarned(account, at),
+        // Membership is permanent. Resolve it before requesting the ledger snapshot.
+        const member = await contract.members(account);
+        if (!current) return;
+        checked = true;
+        setRegistration({ account, member });
+        setError("");
+        const at = { blockTag: await provider.getBlockNumber() };
+        const [count, earned, claimable, team, crown, diamond, development] = await Promise.all([
+          contract.memberCount(at), contract.directEarned(account, at),
           contract.claimable(account, at), contract.referralTeam(account, at), contract.crownReserve(at),
           contract.diamondReserve(at), contract.developmentReserve(at),
         ]);
@@ -203,6 +222,7 @@ export function useMembership() {
         }
       } catch (failure) {
         if (current) {
+          if (!checked) setRegistration(null);
           setData(null);
           setError(failure.shortMessage ?? failure.message);
         }
@@ -278,7 +298,7 @@ export function useMembership() {
     }
   }
 
-  return { account, sponsor, setSponsor, data, error, notice, busy, active, connect, signOut, submit, revision,
+  return { member, referral, membershipStatus, networkName, account, sponsor, setSponsor, data, error, notice, busy, active, connect, signOut, submit, revision,
     configured: Boolean(address), poolsConfigured: Boolean(address) };
 }
 
@@ -503,7 +523,7 @@ export default function MembershipApp() {
   const [historyBefore, setHistoryBefore] = useState(null);
   const [nextHistoryBefore, setNextHistoryBefore] = useState(null);
   const [historyError, setHistoryError] = useState("");
-  const { account, sponsor, setSponsor, data, error, notice, busy, active, connect, signOut, submit, revision } = useMembership();
+  const { member, referral, membershipStatus, account, sponsor, setSponsor, data, error, notice, busy, active, connect, signOut, submit, revision } = useMembership();
 
   useEffect(() => {
     const navigate = () => setSection(getSection());
@@ -565,16 +585,16 @@ export default function MembershipApp() {
       case "Dashboard":
         return <><p>View your membership, referral income and the two separate matrix ledgers.</p>
           <dl><dt>Registered IDs</dt><dd>{data?.count.toString() ?? "—"}</dd>
-            <dt>Membership</dt><dd>{active ? `ID #${data.member.id}` : data ? "Available" : "—"}</dd>
+            <dt>Membership</dt><dd>{active ? `ID #${member.id}` : data ? "Available" : "—"}</dd>
             <dt>Gross available to withdraw</dt><dd>{amount(data?.claimable)}</dd></dl>
           <a href="#my-membership">Open membership →</a></>;
       case "My Membership":
         return <><p>One $25 payment. $10 Working Matrix · $9 Non-Working Matrix · $5 Direct · $1 Crown.</p>
-          {active ? <dl><dt>Member ID</dt><dd>{data.member.id.toString()}</dd>
-            <dt>Sponsor</dt><dd>{data.member.sponsor === ZeroAddress ? "Genesis member" : data.member.sponsor}</dd>
-            <dt>Referral link</dt><dd><a href={`?ref=${account}#my-membership`}>{`${location.origin}/?ref=${account}#my-membership`}</a></dd>
+          {active ? <dl><dt>Member ID</dt><dd>{member.id.toString()}</dd>
+            <dt>Sponsor</dt><dd>{member.sponsor === ZeroAddress ? "Genesis member" : member.sponsor}</dd>
+            <dt>Referral link</dt><dd><a href={referral}>{referral}</a></dd>
             <dt>Optional upgrade</dt><dd><a href="#optional-upgrade">Go to Pool 1 · 15 USDT →</a></dd></dl>
-            : <form onSubmit={(event) => { event.preventDefault(); submit("join"); }}>
+            : !member ? <p>{membershipStatus}</p> : <form onSubmit={(event) => { event.preventDefault(); submit("join"); }}>
               <label htmlFor="membership-sponsor">Sponsor wallet</label>
               <input id="membership-sponsor" value={sponsor} onChange={(event) => setSponsor(event.target.value)} placeholder="0x…" required />
               <button className="primary" disabled={busy || !data}>Approve & join for $25</button>
