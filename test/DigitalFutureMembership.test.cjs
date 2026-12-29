@@ -1,3 +1,4 @@
+const { deployMain } = require("../scripts/deploy-membership.cjs");
 const { expect } = require("chai");
 const { ethers } = require("hardhat");
 const { time } = require("@nomicfoundation/hardhat-network-helpers");
@@ -8,9 +9,7 @@ describe("DigitalFutureMembership", function () {
   async function setup() {
     const [genesis, alice, bob, carol] = await ethers.getSigners();
     const token = await (await ethers.getContractFactory("MockUSDT")).deploy();
-    const membership = await (await ethers.getContractFactory("DigitalFutureMembership")).deploy(
-      await token.getAddress(), genesis.address,
-    );
+    const membership = await deployMain(genesis, token);
     const target = await membership.getAddress();
     for (const user of [alice, bob, carol]) {
       await token.mint(user.address, dollars("25"));

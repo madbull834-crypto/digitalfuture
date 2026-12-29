@@ -1,3 +1,4 @@
+import { SignOut } from "./WalletSession";
 import React, { useEffect, useState } from "react";
 import { formatUnits } from "ethers";
 import {
@@ -5,7 +6,7 @@ import {
   Copy, Crown, ExternalLink, Gem, Grid2X2, LayoutDashboard, Link2, Lock,
   Menu, Minus, Network, Plus, ShieldCheck, Users, Wallet, X
 } from "lucide-react";
-import { useMembership, WorkingProgress, NonWorkingProgress, ClubStatus, PoolMilestoneStatus, PoolUnlockPopup, PoolWithdrawal } from "./MembershipApp";
+import { TestnetClaim, useMembership, WorkingProgress, NonWorkingProgress, ClubStatus, PoolMilestoneStatus, PoolLevelStatus, PoolUnlockPopup, PoolWithdrawal } from "./MembershipApp";
 import NetworkCanvas from "./NetworkCanvas";
 
 const levels = [10, 5, 2, 2, 1];
@@ -188,7 +189,7 @@ function Logo() {
 }
 
 function App() {
-  const { account, sponsor, setSponsor, data, error, notice, busy, active, connect, submit, configured, poolsConfigured } = useMembership();
+  const { account, sponsor, setSponsor, data, error, notice, busy, active, connect, signOut, submit, configured, poolsConfigured } = useMembership();
   const [mobileNav, setMobileNav] = useState(false);
   const [toast, setToast] = useState("");
   const highestPool = data?.poolStatus?.highest ?? 0;
@@ -238,7 +239,9 @@ function App() {
       <header>
         <button className="icon-button menu-button" aria-label="Open menu" onClick={() => setMobileNav(true)}><Menu size={21}/></button>
         <div><p>Decentralized community protocol</p><h1>{greeting()}{account ? `, ${short(account)}` : ""}</h1></div>
-        <div className="header-actions"><span className="network-pill"><span/> {demo ? "Demo network" : "Web3 network"}</span><button className="wallet-button" onClick={connect}><Wallet size={17}/>{account ? short(account) : "Connect wallet"}</button></div>
+        <div className="header-actions"><span className="network-pill"><span/> {demo ? "Demo network" : "Web3 network"}</span>
+          {account ? <SignOut account={account} onClick={signOut} disabled={busy}/>
+            : <button className="wallet-button" onClick={connect}><Wallet size={17}/>Connect wallet</button>}</div>
       </header>
 
       <div className="content">
@@ -255,7 +258,7 @@ function App() {
               <div><dt>$25</dt><dd>one-time entry</dd></div>
               <div><dt>5</dt><dd>reward levels</dd></div>
               <div><dt>7</dt><dd>optional pools</dd></div>
-              <div><dt>0</dt><dd>admin keys</dd></div>
+              <div><dt>1</dt><dd>main contract</dd></div>
             </dl>
           </div>
           <div className="hero-visual">
@@ -276,6 +279,7 @@ function App() {
             <span className="section-kicker">One-time membership</span>
             <h3>Where your $25 goes</h3>
             <p>Every ticket is split the same way, by the contract, the moment you join. Hover a slice to see its path.</p>
+            <TestnetClaim data={data} busy={busy} submit={submit}/>
             {active ? <a className="text-button" href="#pools">{highestPool === 0 ? "Join Pool 1 for 15 USDT" : "View your pools"} <ArrowUpRight size={15}/></a> :
               <form className="join-form" onSubmit={(event) => { event.preventDefault(); if (account) submit("join"); else connect(); }}>
                 <label>Sponsor address<input value={sponsor} onChange={(e) => setSponsor(e.target.value)} placeholder="0x…" spellCheck="false" required={Boolean(account)}/></label>
@@ -322,6 +326,7 @@ function App() {
 
         <section id="pools" className="pools-section reveal">
           <div className="section-title" id="seven-fix-pools"><div id="optional-upgrade"><span className="section-kicker">Optional · one entry per pool</span><h3>Fixed pool journey</h3></div><p>Register first, then join Pool 1 for 15 USDT. Higher pools unlock in order.</p></div>
+          <PoolLevelStatus data={data}/>
           <div className="journey">
             <div className="journey-track"><i style={{ width: `${(highestPool / pools.length) * 100}%` }}/></div>
             <div className="pool-grid">{pools.map((pool) => {
@@ -341,7 +346,7 @@ function App() {
           </div>
           <PoolWithdrawal status={data?.poolStatus} busy={busy} submit={submit}/>
           <a className="text-button" href="?view=details#ten-level-upgrade-income">View ten-level income rates <ArrowUpRight size={14}/></a>
-          <p className="fine-print">{data?.poolError || (!poolsConfigured ? "Pool contract is not configured for this preview. " : "")} Auto-upgrade follows the nine-entry milestone when that pool has enough upgrade funds.</p>
+          <p className="fine-print">{data?.poolError || (!poolsConfigured ? "Main contract is not configured for this preview. " : "")} Auto-upgrade follows the nine-entry milestone when that pool has enough upgrade funds.</p>
         </section>
 
         <section className="panel reveal spot" id="clubs">
@@ -355,7 +360,7 @@ function App() {
         </section>
 
         <section className="trust-strip reveal">
-          <div><ShieldCheck/><p><b>No administrator keys</b><span>Core membership rules cannot be changed after deployment.</span></p></div>
+          <div><ShieldCheck/><p><b>Upgradeable contract</b><span>The upgrade owner can change membership and pool rules.</span></p></div>
           <div><ExternalLink/><p><b>Fully verifiable</b><span>Balances and reward events are publicly auditable.</span></p></div>
           <div><Gem/><p><b>Stablecoin accounting</b><span>Simple 6-decimal USD-denominated payments.</span></p></div>
         </section>

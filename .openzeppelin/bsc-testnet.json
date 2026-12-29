@@ -1,0 +1,955 @@
+{
+  "manifestVersion": "3.2",
+  "proxies": [
+    {
+      "address": "0x8e7e3AEcEaB6179D8eA76fb4D727050E19A38db9",
+      "txHash": "0x3f91a99c6dbde20a0cac299b67c227036377fdb73e4fcb25c07ce3c8dcf514be",
+      "kind": "uups"
+    }
+  ],
+  "impls": {
+    "fa0bba5342206ef8bb586b98a6071e89ba6222439808097004468cb3bbc055d9": {
+      "address": "0xa47f5DE842d56C8b08c295FE55286578A3F13780",
+      "txHash": "0xe0c85311ed134fd105b3b357172e6daadddf26ee8c54352cf00f5d7c2e8bb83b",
+      "layout": {
+        "solcVersion": "0.8.26",
+        "storage": [
+          {
+            "label": "workingLevel",
+            "offset": 0,
+            "slot": "0",
+            "type": "t_mapping(t_address,t_uint8)",
+            "contract": "WorkingMatrix",
+            "src": "contracts/WorkingMatrix.sol:15"
+          },
+          {
+            "label": "workingSeats",
+            "offset": 0,
+            "slot": "1",
+            "type": "t_mapping(t_address,t_mapping(t_uint8,t_uint256))",
+            "contract": "WorkingMatrix",
+            "src": "contracts/WorkingMatrix.sol:16"
+          },
+          {
+            "label": "workingUpgrades",
+            "offset": 0,
+            "slot": "2",
+            "type": "t_mapping(t_address,t_mapping(t_uint8,t_struct(UpgradeEntry)12431_storage))",
+            "contract": "WorkingMatrix",
+            "src": "contracts/WorkingMatrix.sol:17"
+          },
+          {
+            "label": "workingEarned",
+            "offset": 0,
+            "slot": "3",
+            "type": "t_mapping(t_address,t_uint256)",
+            "contract": "WorkingMatrix",
+            "src": "contracts/WorkingMatrix.sol:18"
+          },
+          {
+            "label": "workingReserve",
+            "offset": 0,
+            "slot": "4",
+            "type": "t_uint256",
+            "contract": "WorkingMatrix",
+            "src": "contracts/WorkingMatrix.sol:19"
+          },
+          {
+            "label": "pendingWorkingEntries",
+            "offset": 0,
+            "slot": "5",
+            "type": "t_uint256",
+            "contract": "WorkingMatrix",
+            "src": "contracts/WorkingMatrix.sol:20"
+          },
+          {
+            "label": "excessLevelOneReserve",
+            "offset": 0,
+            "slot": "6",
+            "type": "t_uint256",
+            "contract": "WorkingMatrix",
+            "src": "contracts/WorkingMatrix.sol:21"
+          },
+          {
+            "label": "missingUplineReserve",
+            "offset": 0,
+            "slot": "7",
+            "type": "t_uint256",
+            "contract": "WorkingMatrix",
+            "src": "contracts/WorkingMatrix.sol:22"
+          },
+          {
+            "label": "workingAssuranceReserve",
+            "offset": 0,
+            "slot": "8",
+            "type": "t_uint256",
+            "contract": "WorkingMatrix",
+            "src": "contracts/WorkingMatrix.sol:23"
+          },
+          {
+            "label": "nonWorkingQueueHead",
+            "offset": 0,
+            "slot": "9",
+            "type": "t_uint256",
+            "contract": "NonWorkingMatrix",
+            "src": "contracts/NonWorkingMatrix.sol:10"
+          },
+          {
+            "label": "nonWorkingReserve",
+            "offset": 0,
+            "slot": "10",
+            "type": "t_uint256",
+            "contract": "NonWorkingMatrix",
+            "src": "contracts/NonWorkingMatrix.sol:11"
+          },
+          {
+            "label": "nonWorkingCompletedReserve",
+            "offset": 0,
+            "slot": "11",
+            "type": "t_uint256",
+            "contract": "NonWorkingMatrix",
+            "src": "contracts/NonWorkingMatrix.sol:12"
+          },
+          {
+            "label": "nonWorkingSlotOneSeats",
+            "offset": 0,
+            "slot": "12",
+            "type": "t_mapping(t_uint256,t_uint8)",
+            "contract": "NonWorkingMatrix",
+            "src": "contracts/NonWorkingMatrix.sol:13"
+          },
+          {
+            "label": "nonWorkingPlacedUnder",
+            "offset": 0,
+            "slot": "13",
+            "type": "t_mapping(t_uint256,t_uint256)",
+            "contract": "NonWorkingMatrix",
+            "src": "contracts/NonWorkingMatrix.sol:14"
+          },
+          {
+            "label": "nonWorkingSlotsFilled",
+            "offset": 0,
+            "slot": "14",
+            "type": "t_mapping(t_uint256,t_mapping(t_uint8,t_uint8))",
+            "contract": "NonWorkingMatrix",
+            "src": "contracts/NonWorkingMatrix.sol:15"
+          },
+          {
+            "label": "nonWorkingUpgradePlacement",
+            "offset": 0,
+            "slot": "15",
+            "type": "t_mapping(t_uint256,t_mapping(t_uint8,t_uint256))",
+            "contract": "NonWorkingMatrix",
+            "src": "contracts/NonWorkingMatrix.sol:16"
+          },
+          {
+            "label": "nonWorkingUnlockedSlot",
+            "offset": 0,
+            "slot": "16",
+            "type": "t_mapping(t_uint256,t_uint8)",
+            "contract": "NonWorkingMatrix",
+            "src": "contracts/NonWorkingMatrix.sol:17"
+          },
+          {
+            "label": "nonWorkingBlockedFunding",
+            "offset": 0,
+            "slot": "17",
+            "type": "t_mapping(t_uint256,t_uint256)",
+            "contract": "NonWorkingMatrix",
+            "src": "contracts/NonWorkingMatrix.sol:18"
+          },
+          {
+            "label": "nonWorkingFinished",
+            "offset": 0,
+            "slot": "18",
+            "type": "t_mapping(t_uint256,t_bool)",
+            "contract": "NonWorkingMatrix",
+            "src": "contracts/NonWorkingMatrix.sol:19"
+          },
+          {
+            "label": "nonWorkingEarned",
+            "offset": 0,
+            "slot": "19",
+            "type": "t_mapping(t_uint256,t_uint256)",
+            "contract": "NonWorkingMatrix",
+            "src": "contracts/NonWorkingMatrix.sol:20"
+          },
+          {
+            "label": "nonWorkingFirstLevelReserve",
+            "offset": 0,
+            "slot": "20",
+            "type": "t_uint256",
+            "contract": "NonWorkingMatrix",
+            "src": "contracts/NonWorkingMatrix.sol:21"
+          },
+          {
+            "label": "nonWorkingUpperLevelReserve",
+            "offset": 0,
+            "slot": "21",
+            "type": "t_uint256",
+            "contract": "NonWorkingMatrix",
+            "src": "contracts/NonWorkingMatrix.sol:22"
+          },
+          {
+            "label": "nonWorkingAssuranceReserve",
+            "offset": 0,
+            "slot": "22",
+            "type": "t_uint256",
+            "contract": "NonWorkingMatrix",
+            "src": "contracts/NonWorkingMatrix.sol:23"
+          },
+          {
+            "label": "queues",
+            "offset": 0,
+            "slot": "23",
+            "type": "t_mapping(t_uint8,t_struct(SlotQueue)11271_storage)",
+            "contract": "NonWorkingMatrix",
+            "src": "contracts/NonWorkingMatrix.sol:31"
+          },
+          {
+            "label": "entered",
+            "offset": 0,
+            "slot": "24",
+            "type": "t_bool",
+            "contract": "DigitalFutureMembership",
+            "src": "contracts/DigitalFutureMembership.sol:31"
+          },
+          {
+            "label": "paymentToken",
+            "offset": 1,
+            "slot": "24",
+            "type": "t_contract(IERC20)1318",
+            "contract": "DigitalFutureMembership",
+            "src": "contracts/DigitalFutureMembership.sol:41"
+          },
+          {
+            "label": "members",
+            "offset": 0,
+            "slot": "25",
+            "type": "t_mapping(t_address,t_struct(Member)8349_storage)",
+            "contract": "DigitalFutureMembership",
+            "src": "contracts/DigitalFutureMembership.sol:49"
+          },
+          {
+            "label": "memberWallet",
+            "offset": 0,
+            "slot": "26",
+            "type": "t_mapping(t_uint256,t_address)",
+            "contract": "DigitalFutureMembership",
+            "src": "contracts/DigitalFutureMembership.sol:50"
+          },
+          {
+            "label": "referralCounts",
+            "offset": 0,
+            "slot": "27",
+            "type": "t_mapping(t_address,t_array(t_uint256)5_storage)",
+            "contract": "DigitalFutureMembership",
+            "src": "contracts/DigitalFutureMembership.sol:51"
+          },
+          {
+            "label": "directEarned",
+            "offset": 0,
+            "slot": "28",
+            "type": "t_mapping(t_address,t_uint256)",
+            "contract": "DigitalFutureMembership",
+            "src": "contracts/DigitalFutureMembership.sol:52"
+          },
+          {
+            "label": "claimable",
+            "offset": 0,
+            "slot": "29",
+            "type": "t_mapping(t_address,t_uint256)",
+            "contract": "DigitalFutureMembership",
+            "src": "contracts/DigitalFutureMembership.sol:53"
+          },
+          {
+            "label": "referralQualifications",
+            "offset": 0,
+            "slot": "30",
+            "type": "t_mapping(t_address,t_uint8)",
+            "contract": "DigitalFutureMembership",
+            "src": "contracts/DigitalFutureMembership.sol:54"
+          },
+          {
+            "label": "memberCount",
+            "offset": 0,
+            "slot": "31",
+            "type": "t_uint256",
+            "contract": "DigitalFutureMembership",
+            "src": "contracts/DigitalFutureMembership.sol:55"
+          },
+          {
+            "label": "crownReserve",
+            "offset": 0,
+            "slot": "32",
+            "type": "t_uint256",
+            "contract": "DigitalFutureMembership",
+            "src": "contracts/DigitalFutureMembership.sol:56"
+          },
+          {
+            "label": "diamondReserve",
+            "offset": 0,
+            "slot": "33",
+            "type": "t_uint256",
+            "contract": "DigitalFutureMembership",
+            "src": "contracts/DigitalFutureMembership.sol:57"
+          },
+          {
+            "label": "developmentReserve",
+            "offset": 0,
+            "slot": "34",
+            "type": "t_uint256",
+            "contract": "DigitalFutureMembership",
+            "src": "contracts/DigitalFutureMembership.sol:58"
+          },
+          {
+            "label": "directLiability",
+            "offset": 0,
+            "slot": "35",
+            "type": "t_uint256",
+            "contract": "DigitalFutureMembership",
+            "src": "contracts/DigitalFutureMembership.sol:59"
+          },
+          {
+            "label": "workingLiability",
+            "offset": 0,
+            "slot": "36",
+            "type": "t_uint256",
+            "contract": "DigitalFutureMembership",
+            "src": "contracts/DigitalFutureMembership.sol:60"
+          },
+          {
+            "label": "workingClaimable",
+            "offset": 0,
+            "slot": "37",
+            "type": "t_mapping(t_address,t_uint256)",
+            "contract": "DigitalFutureMembership",
+            "src": "contracts/DigitalFutureMembership.sol:61"
+          },
+          {
+            "label": "nonWorkingLiability",
+            "offset": 0,
+            "slot": "38",
+            "type": "t_uint256",
+            "contract": "DigitalFutureMembership",
+            "src": "contracts/DigitalFutureMembership.sol:62"
+          },
+          {
+            "label": "nonWorkingClaimable",
+            "offset": 0,
+            "slot": "39",
+            "type": "t_mapping(t_address,t_uint256)",
+            "contract": "DigitalFutureMembership",
+            "src": "contracts/DigitalFutureMembership.sol:63"
+          },
+          {
+            "label": "totalNetWithdrawn",
+            "offset": 0,
+            "slot": "40",
+            "type": "t_uint256",
+            "contract": "DigitalFutureMembership",
+            "src": "contracts/DigitalFutureMembership.sol:64"
+          },
+          {
+            "label": "clubFlags",
+            "offset": 0,
+            "slot": "41",
+            "type": "t_mapping(t_address,t_struct(Trace256)5993_storage)",
+            "contract": "DigitalFutureMembership",
+            "src": "contracts/DigitalFutureMembership.sol:69"
+          },
+          {
+            "label": "clubCounts",
+            "offset": 0,
+            "slot": "42",
+            "type": "t_array(t_struct(Trace256)5993_storage)6_storage",
+            "contract": "DigitalFutureMembership",
+            "src": "contracts/DigitalFutureMembership.sol:70"
+          },
+          {
+            "label": "diamondInflow",
+            "offset": 0,
+            "slot": "48",
+            "type": "t_struct(Trace256)5993_storage",
+            "contract": "DigitalFutureMembership",
+            "src": "contracts/DigitalFutureMembership.sol:71"
+          },
+          {
+            "label": "eachClubInflow",
+            "offset": 0,
+            "slot": "49",
+            "type": "t_struct(Trace256)5993_storage",
+            "contract": "DigitalFutureMembership",
+            "src": "contracts/DigitalFutureMembership.sol:72"
+          },
+          {
+            "label": "crownInflow",
+            "offset": 0,
+            "slot": "50",
+            "type": "t_struct(Trace256)5993_storage",
+            "contract": "DigitalFutureMembership",
+            "src": "contracts/DigitalFutureMembership.sol:73"
+          },
+          {
+            "label": "workingAssuranceInflow",
+            "offset": 0,
+            "slot": "51",
+            "type": "t_struct(Trace256)5993_storage",
+            "contract": "DigitalFutureMembership",
+            "src": "contracts/DigitalFutureMembership.sol:74"
+          },
+          {
+            "label": "nonWorkingAssuranceInflow",
+            "offset": 0,
+            "slot": "52",
+            "type": "t_struct(Trace256)5993_storage",
+            "contract": "DigitalFutureMembership",
+            "src": "contracts/DigitalFutureMembership.sol:75"
+          },
+          {
+            "label": "weeklyClubs",
+            "offset": 0,
+            "slot": "53",
+            "type": "t_struct(State)12077_storage",
+            "contract": "DigitalFutureMembership",
+            "src": "contracts/DigitalFutureMembership.sol:76"
+          },
+          {
+            "label": "poolProgress",
+            "offset": 0,
+            "slot": "61",
+            "type": "t_mapping(t_uint8,t_mapping(t_address,t_struct(Progress)9780_storage))",
+            "contract": "DigitalFuturePools",
+            "src": "contracts/DigitalFuturePools.sol:28"
+          },
+          {
+            "label": "highestPool",
+            "offset": 0,
+            "slot": "62",
+            "type": "t_mapping(t_address,t_uint8)",
+            "contract": "DigitalFuturePools",
+            "src": "contracts/DigitalFuturePools.sol:29"
+          },
+          {
+            "label": "activatedAt",
+            "offset": 0,
+            "slot": "63",
+            "type": "t_mapping(t_address,t_mapping(t_uint8,t_uint256))",
+            "contract": "DigitalFuturePools",
+            "src": "contracts/DigitalFuturePools.sol:30"
+          },
+          {
+            "label": "poolReserve",
+            "offset": 0,
+            "slot": "64",
+            "type": "t_mapping(t_uint8,t_uint256)",
+            "contract": "DigitalFuturePools",
+            "src": "contracts/DigitalFuturePools.sol:31"
+          },
+          {
+            "label": "poolEntries",
+            "offset": 0,
+            "slot": "65",
+            "type": "t_mapping(t_uint8,t_uint256)",
+            "contract": "DigitalFuturePools",
+            "src": "contracts/DigitalFuturePools.sol:32"
+          },
+          {
+            "label": "upgradeFunds",
+            "offset": 0,
+            "slot": "66",
+            "type": "t_mapping(t_uint8,t_uint256)",
+            "contract": "DigitalFuturePools",
+            "src": "contracts/DigitalFuturePools.sol:33"
+          },
+          {
+            "label": "upgradeQueue",
+            "offset": 0,
+            "slot": "67",
+            "type": "t_mapping(t_uint8,t_array(t_address)dyn_storage)",
+            "contract": "DigitalFuturePools",
+            "src": "contracts/DigitalFuturePools.sol:34"
+          },
+          {
+            "label": "upgradeCursor",
+            "offset": 0,
+            "slot": "68",
+            "type": "t_mapping(t_uint8,t_uint256)",
+            "contract": "DigitalFuturePools",
+            "src": "contracts/DigitalFuturePools.sol:35"
+          },
+          {
+            "label": "poolClaimable",
+            "offset": 0,
+            "slot": "69",
+            "type": "t_mapping(t_address,t_uint256)",
+            "contract": "DigitalFuturePools",
+            "src": "contracts/DigitalFuturePools.sol:36"
+          },
+          {
+            "label": "poolLevelEarned",
+            "offset": 0,
+            "slot": "70",
+            "type": "t_mapping(t_address,t_mapping(t_uint8,t_uint256))",
+            "contract": "DigitalFuturePools",
+            "src": "contracts/DigitalFuturePools.sol:37"
+          },
+          {
+            "label": "poolLiability",
+            "offset": 0,
+            "slot": "71",
+            "type": "t_uint256",
+            "contract": "DigitalFuturePools",
+            "src": "contracts/DigitalFuturePools.sol:38"
+          },
+          {
+            "label": "poolDiamondReserve",
+            "offset": 0,
+            "slot": "72",
+            "type": "t_uint256",
+            "contract": "DigitalFuturePools",
+            "src": "contracts/DigitalFuturePools.sol:39"
+          },
+          {
+            "label": "poolDevelopmentReserve",
+            "offset": 0,
+            "slot": "73",
+            "type": "t_uint256",
+            "contract": "DigitalFuturePools",
+            "src": "contracts/DigitalFuturePools.sol:40"
+          },
+          {
+            "label": "clubInflow",
+            "offset": 0,
+            "slot": "74",
+            "type": "t_struct(Trace256)5993_storage",
+            "contract": "DigitalFuturePools",
+            "src": "contracts/DigitalFuturePools.sol:41"
+          },
+          {
+            "label": "poolEachClubInflow",
+            "offset": 0,
+            "slot": "75",
+            "type": "t_struct(Trace256)5993_storage",
+            "contract": "DigitalFuturePools",
+            "src": "contracts/DigitalFuturePools.sol:42"
+          },
+          {
+            "label": "poolWeeklyClubs",
+            "offset": 0,
+            "slot": "76",
+            "type": "t_struct(State)12077_storage",
+            "contract": "DigitalFuturePools",
+            "src": "contracts/DigitalFuturePools.sol:43"
+          }
+        ],
+        "types": {
+          "t_address": {
+            "label": "address",
+            "numberOfBytes": "20"
+          },
+          "t_bool": {
+            "label": "bool",
+            "numberOfBytes": "1"
+          },
+          "t_struct(InitializableStorage)358_storage": {
+            "label": "struct Initializable.InitializableStorage",
+            "members": [
+              {
+                "label": "_initialized",
+                "type": "t_uint64",
+                "offset": 0,
+                "slot": "0"
+              },
+              {
+                "label": "_initializing",
+                "type": "t_bool",
+                "offset": 8,
+                "slot": "0"
+              }
+            ],
+            "numberOfBytes": "32"
+          },
+          "t_struct(Ownable2StepStorage)13_storage": {
+            "label": "struct Ownable2StepUpgradeable.Ownable2StepStorage",
+            "members": [
+              {
+                "label": "_pendingOwner",
+                "type": "t_address",
+                "offset": 0,
+                "slot": "0"
+              }
+            ],
+            "numberOfBytes": "32"
+          },
+          "t_struct(OwnableStorage)68_storage": {
+            "label": "struct OwnableUpgradeable.OwnableStorage",
+            "members": [
+              {
+                "label": "_owner",
+                "type": "t_address",
+                "offset": 0,
+                "slot": "0"
+              }
+            ],
+            "numberOfBytes": "32"
+          },
+          "t_uint64": {
+            "label": "uint64",
+            "numberOfBytes": "8"
+          },
+          "t_array(t_address)dyn_storage": {
+            "label": "address[]",
+            "numberOfBytes": "32"
+          },
+          "t_array(t_struct(Checkpoint256)5998_storage)dyn_storage": {
+            "label": "struct Checkpoints.Checkpoint256[]",
+            "numberOfBytes": "32"
+          },
+          "t_array(t_struct(Trace256)5993_storage)6_storage": {
+            "label": "struct Checkpoints.Trace256[6]",
+            "numberOfBytes": "192"
+          },
+          "t_array(t_uint256)5_storage": {
+            "label": "uint256[5]",
+            "numberOfBytes": "160"
+          },
+          "t_array(t_uint256)6_storage": {
+            "label": "uint256[6]",
+            "numberOfBytes": "192"
+          },
+          "t_array(t_uint256)dyn_storage": {
+            "label": "uint256[]",
+            "numberOfBytes": "32"
+          },
+          "t_contract(IERC20)1318": {
+            "label": "contract IERC20",
+            "numberOfBytes": "20"
+          },
+          "t_mapping(t_address,t_array(t_uint256)5_storage)": {
+            "label": "mapping(address => uint256[5])",
+            "numberOfBytes": "32"
+          },
+          "t_mapping(t_address,t_bool)": {
+            "label": "mapping(address => bool)",
+            "numberOfBytes": "32"
+          },
+          "t_mapping(t_address,t_mapping(t_uint8,t_struct(UpgradeEntry)12431_storage))": {
+            "label": "mapping(address => mapping(uint8 => struct WorkingMatrix.UpgradeEntry))",
+            "numberOfBytes": "32"
+          },
+          "t_mapping(t_address,t_mapping(t_uint8,t_uint256))": {
+            "label": "mapping(address => mapping(uint8 => uint256))",
+            "numberOfBytes": "32"
+          },
+          "t_mapping(t_address,t_struct(Member)8349_storage)": {
+            "label": "mapping(address => struct DigitalFutureMembership.Member)",
+            "numberOfBytes": "32"
+          },
+          "t_mapping(t_address,t_struct(Progress)9780_storage)": {
+            "label": "mapping(address => struct DigitalFuturePools.Progress)",
+            "numberOfBytes": "32"
+          },
+          "t_mapping(t_address,t_struct(Trace256)5993_storage)": {
+            "label": "mapping(address => struct Checkpoints.Trace256)",
+            "numberOfBytes": "32"
+          },
+          "t_mapping(t_address,t_uint256)": {
+            "label": "mapping(address => uint256)",
+            "numberOfBytes": "32"
+          },
+          "t_mapping(t_address,t_uint8)": {
+            "label": "mapping(address => uint8)",
+            "numberOfBytes": "32"
+          },
+          "t_mapping(t_uint256,t_address)": {
+            "label": "mapping(uint256 => address)",
+            "numberOfBytes": "32"
+          },
+          "t_mapping(t_uint256,t_bool)": {
+            "label": "mapping(uint256 => bool)",
+            "numberOfBytes": "32"
+          },
+          "t_mapping(t_uint256,t_mapping(t_uint8,t_uint256))": {
+            "label": "mapping(uint256 => mapping(uint8 => uint256))",
+            "numberOfBytes": "32"
+          },
+          "t_mapping(t_uint256,t_mapping(t_uint8,t_uint8))": {
+            "label": "mapping(uint256 => mapping(uint8 => uint8))",
+            "numberOfBytes": "32"
+          },
+          "t_mapping(t_uint256,t_struct(Period)12065_storage)": {
+            "label": "mapping(uint256 => struct WeeklyClub.Period)",
+            "numberOfBytes": "32"
+          },
+          "t_mapping(t_uint256,t_uint256)": {
+            "label": "mapping(uint256 => uint256)",
+            "numberOfBytes": "32"
+          },
+          "t_mapping(t_uint256,t_uint8)": {
+            "label": "mapping(uint256 => uint8)",
+            "numberOfBytes": "32"
+          },
+          "t_mapping(t_uint8,t_array(t_address)dyn_storage)": {
+            "label": "mapping(uint8 => address[])",
+            "numberOfBytes": "32"
+          },
+          "t_mapping(t_uint8,t_mapping(t_address,t_struct(Progress)9780_storage))": {
+            "label": "mapping(uint8 => mapping(address => struct DigitalFuturePools.Progress))",
+            "numberOfBytes": "32"
+          },
+          "t_mapping(t_uint8,t_struct(SlotQueue)11271_storage)": {
+            "label": "mapping(uint8 => struct NonWorkingMatrix.SlotQueue)",
+            "numberOfBytes": "32"
+          },
+          "t_mapping(t_uint8,t_struct(UpgradeEntry)12431_storage)": {
+            "label": "mapping(uint8 => struct WorkingMatrix.UpgradeEntry)",
+            "numberOfBytes": "32"
+          },
+          "t_mapping(t_uint8,t_uint256)": {
+            "label": "mapping(uint8 => uint256)",
+            "numberOfBytes": "32"
+          },
+          "t_mapping(t_uint8,t_uint8)": {
+            "label": "mapping(uint8 => uint8)",
+            "numberOfBytes": "32"
+          },
+          "t_struct(Checkpoint256)5998_storage": {
+            "label": "struct Checkpoints.Checkpoint256",
+            "members": [
+              {
+                "label": "_key",
+                "type": "t_uint256",
+                "offset": 0,
+                "slot": "0"
+              },
+              {
+                "label": "_value",
+                "type": "t_uint256",
+                "offset": 0,
+                "slot": "1"
+              }
+            ],
+            "numberOfBytes": "64"
+          },
+          "t_struct(Member)8349_storage": {
+            "label": "struct DigitalFutureMembership.Member",
+            "members": [
+              {
+                "label": "id",
+                "type": "t_uint256",
+                "offset": 0,
+                "slot": "0"
+              },
+              {
+                "label": "sponsor",
+                "type": "t_address",
+                "offset": 0,
+                "slot": "1"
+              },
+              {
+                "label": "joinedAt",
+                "type": "t_uint256",
+                "offset": 0,
+                "slot": "2"
+              }
+            ],
+            "numberOfBytes": "96"
+          },
+          "t_struct(Period)12065_storage": {
+            "label": "struct WeeklyClub.Period",
+            "members": [
+              {
+                "label": "closed",
+                "type": "t_bool",
+                "offset": 0,
+                "slot": "0"
+              },
+              {
+                "label": "perMember",
+                "type": "t_array(t_uint256)6_storage",
+                "offset": 0,
+                "slot": "1"
+              },
+              {
+                "label": "claimed",
+                "type": "t_mapping(t_address,t_bool)",
+                "offset": 0,
+                "slot": "7"
+              }
+            ],
+            "numberOfBytes": "256"
+          },
+          "t_struct(Progress)9780_storage": {
+            "label": "struct DigitalFuturePools.Progress",
+            "members": [
+              {
+                "label": "directs",
+                "type": "t_uint8",
+                "offset": 0,
+                "slot": "0"
+              },
+              {
+                "label": "secondLevel",
+                "type": "t_uint8",
+                "offset": 1,
+                "slot": "0"
+              },
+              {
+                "label": "firstPaid",
+                "type": "t_bool",
+                "offset": 2,
+                "slot": "0"
+              },
+              {
+                "label": "secondPaid",
+                "type": "t_bool",
+                "offset": 3,
+                "slot": "0"
+              },
+              {
+                "label": "selectedBySponsor",
+                "type": "t_bool",
+                "offset": 4,
+                "slot": "0"
+              }
+            ],
+            "numberOfBytes": "32"
+          },
+          "t_struct(SlotQueue)11271_storage": {
+            "label": "struct NonWorkingMatrix.SlotQueue",
+            "members": [
+              {
+                "label": "members",
+                "type": "t_array(t_uint256)dyn_storage",
+                "offset": 0,
+                "slot": "0"
+              },
+              {
+                "label": "head",
+                "type": "t_uint256",
+                "offset": 0,
+                "slot": "1"
+              },
+              {
+                "label": "unplaced",
+                "type": "t_uint256",
+                "offset": 0,
+                "slot": "2"
+              }
+            ],
+            "numberOfBytes": "96"
+          },
+          "t_struct(State)12077_storage": {
+            "label": "struct WeeklyClub.State",
+            "members": [
+              {
+                "label": "nextClose",
+                "type": "t_uint256",
+                "offset": 0,
+                "slot": "0"
+              },
+              {
+                "label": "carry",
+                "type": "t_array(t_uint256)6_storage",
+                "offset": 0,
+                "slot": "1"
+              },
+              {
+                "label": "periods",
+                "type": "t_mapping(t_uint256,t_struct(Period)12065_storage)",
+                "offset": 0,
+                "slot": "7"
+              }
+            ],
+            "numberOfBytes": "256"
+          },
+          "t_struct(Trace256)5993_storage": {
+            "label": "struct Checkpoints.Trace256",
+            "members": [
+              {
+                "label": "_checkpoints",
+                "type": "t_array(t_struct(Checkpoint256)5998_storage)dyn_storage",
+                "offset": 0,
+                "slot": "0"
+              }
+            ],
+            "numberOfBytes": "32"
+          },
+          "t_struct(UpgradeEntry)12431_storage": {
+            "label": "struct WorkingMatrix.UpgradeEntry",
+            "members": [
+              {
+                "label": "funding",
+                "type": "t_uint256",
+                "offset": 0,
+                "slot": "0"
+              },
+              {
+                "label": "nextUpline",
+                "type": "t_address",
+                "offset": 0,
+                "slot": "1"
+              },
+              {
+                "label": "placedUnder",
+                "type": "t_address",
+                "offset": 0,
+                "slot": "2"
+              }
+            ],
+            "numberOfBytes": "96"
+          },
+          "t_uint256": {
+            "label": "uint256",
+            "numberOfBytes": "32"
+          },
+          "t_uint8": {
+            "label": "uint8",
+            "numberOfBytes": "1"
+          }
+        },
+        "namespaces": {
+          "erc7201:openzeppelin.storage.Ownable2Step": [
+            {
+              "contract": "Ownable2StepUpgradeable",
+              "label": "_pendingOwner",
+              "type": "t_address",
+              "src": "@openzeppelin/contracts-upgradeable/access/Ownable2StepUpgradeable.sol:29",
+              "offset": 0,
+              "slot": "0"
+            }
+          ],
+          "erc7201:openzeppelin.storage.Ownable": [
+            {
+              "contract": "OwnableUpgradeable",
+              "label": "_owner",
+              "type": "t_address",
+              "src": "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol:24",
+              "offset": 0,
+              "slot": "0"
+            }
+          ],
+          "erc7201:openzeppelin.storage.Initializable": [
+            {
+              "contract": "Initializable",
+              "label": "_initialized",
+              "type": "t_uint64",
+              "src": "@openzeppelin/contracts/proxy/utils/Initializable.sol:69",
+              "offset": 0,
+              "slot": "0"
+            },
+            {
+              "contract": "Initializable",
+              "label": "_initializing",
+              "type": "t_bool",
+              "src": "@openzeppelin/contracts/proxy/utils/Initializable.sol:73",
+              "offset": 8,
+              "slot": "0"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

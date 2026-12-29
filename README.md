@@ -1,6 +1,6 @@
 # Digital Future
 
-The site opens on a landing page at `/`. **Open the app** goes to the dashboard at `?view=app`, and referral links (`/?ref=0x…`) open the dashboard directly. The dashboard uses the original visual design with the current membership and pool contracts. **Open protocol details** shows the extended ledger, reference tables, and transaction history. The earlier prototype contract in `contracts/DigitalFuture.sol` has a different ABI and distribution rules.
+The site opens on a landing page at `/`. **Open the app** goes to the dashboard at `?view=app`, and referral links (`/?ref=0x…`) open the dashboard directly. The dashboard uses the original visual design with the combined membership and pool proxy. **Open protocol details** shows the extended ledger, reference tables, and transaction history. The earlier prototype contract in `contracts/DigitalFuture.sol` has a different ABI and distribution rules.
 
 ## Local preview
 
@@ -17,16 +17,25 @@ The dashboard shows approval status and reference figures without a deployment. 
 npx hardhat run scripts/deploy-membership-local.cjs --network localhost
 ```
 
-Set `VITE_MEMBERSHIP_ADDRESS` and `VITE_POOLS_ADDRESS` to the printed addresses, and set `VITE_MEMBERSHIP_CHAIN_ID=31337` in `.env`. Restart Vite. Connect a local wallet to the Hardhat RPC, use the printed sponsor, and register with the funded test account. Open **Optional Upgrade** to join Pool 1 for 15 mock USDT. **Seven Fix Pools** shows each pool and its entry status.
+Set `VITE_MEMBERSHIP_ADDRESS` to the printed membership proxy address, and set `VITE_MEMBERSHIP_CHAIN_ID=31337` in `.env`. Restart Vite. Connect a local wallet to the Hardhat RPC, use the printed sponsor, and register with the funded test account. Open **Optional Upgrade** to join Pool 1 for 15 mock USDT. **Seven Fix Pools** shows each pool and its entry status.
 
-Compilation generates the full ABI in `artifacts/contracts/DigitalFutureMembership.sol/DigitalFutureMembership.json`. The UI and API share the human-readable ABI in `src/membership.js`.
+Compilation generates the full ABI in `artifacts/contracts/DigitalFutureMain.sol/DigitalFutureMain.json`. The UI and API share the human-readable ABI in `src/membership.js`.
+
+## BSC testnet and upgrades
+
+On chain 97, membership and all seven pools use the DigitalFutureMain UUPS proxy `0x8e7e3AEcEaB6179D8eA76fb4D727050E19A38db9` from block 151335960. The separate TestnetUSDT contract is `0xa0b0ded25922991a853C3ea40760A5405aA70CCB`. Each wallet can claim 25 mock USDT once. Only the proxy address goes in `VITE_MEMBERSHIP_ADDRESS`. The original implementation is `0xa47f5DE842d56C8b08c295FE55286578A3F13780`.
+
+Use Node 22 and retain `.openzeppelin/bsc-testnet.json` with the source. The genesis wallet initially owns upgrades. Ownership transfers require acceptance by the new owner and leave the root sponsor unchanged. An upgrade can change every rule and affect balances. Review code and storage changes before signing.
+
+- For a new test deployment only, set `DEPLOYER_PRIVATE_KEY` locally and optionally set `TESTNET_USDT_ADDRESS` to reuse a mock token. Run `npm run deploy:testnet` with an empty main address. The script initializes the proxy during deployment.
+- For future upgrades, keep the deployed storage layout intact, including inherited state. Append fields to DigitalFutureMain. Run `npm test` and `npm run validate:testnet` before upgrading. Use OpenZeppelin Hardhat Upgrades with the existing proxy and kind `uups`. The validation command sends no transactions. Keep the proxy address unchanged.
 
 ## Transaction history
 
 Run `node backend/history.mjs` with `MEMBERSHIP_RPC_URL`, `MEMBERSHIP_ADDRESS`, `MEMBERSHIP_CHAIN_ID`, and `MEMBERSHIP_DEPLOYMENT_BLOCK`. For a separate frontend origin, set `FRONTEND_ORIGIN` to the exact Vite origin. Set `VITE_MEMBERSHIP_HISTORY_URL=http://127.0.0.1:8787/history` in the frontend environment.
 
 The API queries canonical logs in bounded block ranges with a cursor. The PostgreSQL schema is a persistence design for an indexer. The current API reads logs directly.
-Set `MEMBERSHIP_POOLS_ADDRESS` to include optional pool-entry events.
+Use the proxy address and its creation block. Pool and membership events share this address.
 
 ## Accounting and contract review
 
@@ -41,7 +50,7 @@ Set `MEMBERSHIP_POOLS_ADDRESS` to include optional pool-entry events.
 - Non-Working Club qualification starts with a paid membership and ends at the first registered direct referral. Assurance Club qualification starts when the member reaches Working Matrix Level 15 or Non-Working Matrix Slot 15. The club status is a live contract read.
 - Weekly clubs close on Sunday at 11:59 a.m. IST. Non-Working, Blue, Royal, Supreme and Assurance each receive 3% of gross withdrawals. Crown is funded by 1 USDT per paid registration. Closing eligibility is read from historical snapshots. Each club divides its share equally, a wallet may claim from every club it qualified for, and empty allocations and rounding remainders carry forward. Anyone can finalize the next closed week in either treasury. Members claim directly to their wallets from the dashboard. Matrix Assurance deposits are tracked separately.
 - Withdrawals apply 15% Diamond and 5% Development using integer math. Any sub-unit rounding stays in the member's net. Both deductions remain in the contract pending approved distribution rules.
-- The Part A contract has no owner, upgrade path, withdrawal override, or reserve release function. Completing the rules will require a new code review and a new deployment. Use mock tokens for this implementation. Funding it with real tokens would leave the unallocated reserves locked.
+- Use mock tokens only. The main contract has an upgrade owner. The current implementation has no reserve release function.
 - The automated checks cover membership, the exact four-way split, matrix ledger separation, referral threshold tracking, the withdrawal split and repeat-claim rejection. This is an implementation review. An independent security audit remains outstanding.
 
 ## Approval and reconciliation
@@ -52,4 +61,4 @@ Set `MEMBERSHIP_POOLS_ADDRESS` to include optional pool-entry events.
 | Non-Working Matrix | Slot 6 retains $288 to fully fund Slot 7 and allocates $576 to the member and $72 to each 10% bucket. The first 10% uses the direct sponsor. The second 10% is split equally across sponsor levels 2–5. Each missing share stays in reserve. |
 | Double Direct and Triple Level | Approve $8/$12 eligibility and funding, qualifying directs, the turnover basis, and payout triggers. |
 | Clubs | Weekly settlement uses equal shares without PDF multipliers. The two treasuries settle separately and pay weekly awards directly without another withdrawal deduction. Confirm the Development destination and a separate release policy for Matrix Assurance reserves. |
-| Optional upgrade | Each pool counts the first three direct entrants in that pool and at most their first three directs per branch. The three-direct milestone credits first-level income and opens the income-path popup. Nine second-level entries credit the second-level income and queue the next upgrade. Paid and automatically funded entries also credit the ten-level table to uplines already active in that pool, at their actual referral depth. The next upgrade uses only uncommitted funds from the same pool, so it can wait for funding. Pool 7 is final. |
+| Optional upgrade | Each pool counts the first three direct entrants in that pool and at most their first three directs per branch. The three-direct milestone credits first-level income and opens the income-path popup. Nine second-level entries credit the second-level income and queue the next upgrade. Paid and automatically funded entries also credit the ten-level table to uplines already active in that pool, at their actual referral depth. A single threshold of three direct membership registrations unlocks future ten-level income across all seven pools. Until then, each otherwise eligible payment is credited permanently to the genesis wallet (member 1), even if the genesis wallet has not entered that pool. No missed income accumulates. The next upgrade uses only uncommitted funds from the same pool, so it can wait for funding. Pool 7 is final. |

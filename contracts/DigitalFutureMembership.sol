@@ -4,7 +4,7 @@ pragma solidity ^0.8.26;
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {IERC20Metadata} from "@openzeppelin/contracts/token/ERC20/extensions/IERC20Metadata.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
-import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import {Initializable} from "@openzeppelin/contracts/proxy/utils/Initializable.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {WorkingMatrix} from "./WorkingMatrix.sol";
 import {NonWorkingMatrix} from "./NonWorkingMatrix.sol";
@@ -13,7 +13,7 @@ import {ClubHistory} from "./ClubHistory.sol";
 import {WeeklyClub} from "./WeeklyClub.sol";
 
 /// @notice Part A membership, Working Matrix and reserve accounting.
-contract DigitalFutureMembership is ReentrancyGuard, WorkingMatrix, NonWorkingMatrix {
+abstract contract DigitalFutureMembership is Initializable, WorkingMatrix, NonWorkingMatrix {
     using SafeERC20 for IERC20;
     using Checkpoints for Checkpoints.Trace256;
     using ClubHistory for Checkpoints.Trace256;
@@ -27,7 +27,18 @@ contract DigitalFutureMembership is ReentrancyGuard, WorkingMatrix, NonWorkingMa
     uint256 public constant CLUB_BPS = 300;
     uint256 public constant DEVELOPMENT_BPS = 500;
 
-    IERC20 public immutable paymentToken;
+    // One lock covers token transfers in both membership and pool functions.
+    bool private entered;
+    error ReentrantCall();
+
+    modifier nonReentrant() {
+        if (entered) revert ReentrantCall();
+        entered = true;
+        _;
+        entered = false;
+    }
+
+    IERC20 public paymentToken;
 
     struct Member {
         uint256 id;
@@ -78,7 +89,8 @@ contract DigitalFutureMembership is ReentrancyGuard, WorkingMatrix, NonWorkingMa
     error InexactTransfer();
     error NothingToWithdraw();
 
-    constructor(IERC20Metadata token, address genesis) {
+    function _initializeMembership(IERC20Metadata token, address genesis) internal onlyInitializing {
+        nonWorkingQueueHead = 1;
         if (address(token).code.length == 0 || token.decimals() != 6 || genesis == address(0)) {
             revert InvalidConfiguration();
         }
@@ -247,7 +259,7 @@ contract DigitalFutureMembership is ReentrancyGuard, WorkingMatrix, NonWorkingMa
         emit Withdrawn(msg.sender, gross, net, diamond, development);
     }
 
-    function _sendExact(address to, uint256 amount) private {
+    function _sendExact(address to, uint256 amount) internal {
         uint256 balanceBefore = paymentToken.balanceOf(to);
         paymentToken.safeTransfer(to, amount);
         if (paymentToken.balanceOf(to) != balanceBefore + amount) revert InexactTransfer();

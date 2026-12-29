@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { Contract, isAddress, JsonRpcProvider } from "ethers";
-import { membershipAbi, poolAbi } from "../src/membership.js";
+import { membershipAbi } from "../src/membership.js";
 
 const { MEMBERSHIP_RPC_URL, MEMBERSHIP_ADDRESS, MEMBERSHIP_CHAIN_ID, MEMBERSHIP_DEPLOYMENT_BLOCK } = process.env;
 const deploymentBlock = Number(MEMBERSHIP_DEPLOYMENT_BLOCK);
@@ -14,13 +14,6 @@ if ((await provider.getNetwork()).chainId !== BigInt(MEMBERSHIP_CHAIN_ID) ||
   throw new Error("The membership deployment is unavailable on the configured chain.");
 }
 const membership = new Contract(MEMBERSHIP_ADDRESS, membershipAbi, provider);
-const pools = process.env.MEMBERSHIP_POOLS_ADDRESS
-  ? new Contract(process.env.MEMBERSHIP_POOLS_ADDRESS, poolAbi, provider)
-  : null;
-if (pools && (await pools.membership()).toLowerCase() !== MEMBERSHIP_ADDRESS.toLowerCase()) {
-  throw new Error("The configured pool contract belongs to a different membership deployment.");
-}
-
 createServer(async (request, response) => {
   const allowedOrigin = process.env.FRONTEND_ORIGIN;
   if (allowedOrigin && request.headers.origin === allowedOrigin) {
@@ -54,16 +47,14 @@ createServer(async (request, response) => {
       membership.filters.ClubPayoutClaimed(wallet),
       membership.filters.WorkingReward(wallet),
       membership.filters.WorkingPlaced(wallet),
+      membership.filters.PoolJoined(wallet),
+      membership.filters.PoolIncomeCredited(wallet),
+      membership.filters.PoolLevelIncomeCredited(wallet),
+      membership.filters.PoolAutoUpgraded(wallet),
+      membership.filters.PoolIncomeWithdrawn(wallet),
+      membership.filters.PoolClubPayoutClaimed(wallet),
     ];
     const queries = filters.map((filter) => membership.queryFilter(filter, fromBlock, toBlock));
-    if (pools) queries.push(
-      pools.queryFilter(pools.filters.PoolJoined(wallet), fromBlock, toBlock),
-      pools.queryFilter(pools.filters.PoolIncomeCredited(wallet), fromBlock, toBlock),
-      pools.queryFilter(pools.filters.PoolLevelIncomeCredited(wallet), fromBlock, toBlock),
-      pools.queryFilter(pools.filters.PoolAutoUpgraded(wallet), fromBlock, toBlock),
-      pools.queryFilter(pools.filters.PoolIncomeWithdrawn(wallet), fromBlock, toBlock),
-      pools.queryFilter(pools.filters.PoolClubPayoutClaimed(wallet), fromBlock, toBlock),
-    );
     const member = await membership.members(wallet, { blockTag: toBlock });
     if (member.id > 0n) {
       queries.push(

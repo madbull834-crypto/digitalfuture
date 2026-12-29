@@ -7,7 +7,7 @@ abstract contract NonWorkingMatrix {
     uint8 public constant LAST_NON_WORKING_SLOT = 15;
 
     // Membership IDs are consecutive in registration order, with the genesis member at ID 1.
-    uint256 public nonWorkingQueueHead = 1;
+    uint256 public nonWorkingQueueHead;
     uint256 public nonWorkingReserve;
     uint256 public nonWorkingCompletedReserve;
     mapping(uint256 => uint8) public nonWorkingSlotOneSeats;

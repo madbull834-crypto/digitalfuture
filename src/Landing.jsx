@@ -1,3 +1,4 @@
+import { SignOut, useWalletSession } from "./WalletSession";
 import React, { useEffect, useState } from "react";
 import {
   ArrowRight, ArrowUpRight, CircleDollarSign, Crown, ExternalLink, Gem, Grid2X2,
@@ -29,6 +30,7 @@ function Logo() {
 }
 
 export default function Landing() {
+  const { account, signOut } = useWalletSession();
   const [menu, setMenu] = useState(false);
 
   useEffect(() => {
@@ -51,6 +53,7 @@ export default function Landing() {
         {links.map(([label, href]) => <a key={href} href={href} onClick={() => setMenu(false)}>{label}</a>)}
       </nav>
       <div className="lp-top-actions">
+        {account && <SignOut account={account} onClick={() => { signOut(); setMenu(false); }}/>}
         <a className="primary lp-open" href={APP_URL}>Open app <ArrowRight size={16}/></a>
         <button className="icon-button lp-menu" aria-label={menu ? "Close menu" : "Open menu"} aria-expanded={menu} onClick={() => setMenu(!menu)}>{menu ? <X size={20}/> : <Menu size={20}/>}</button>
       </div>
@@ -61,7 +64,7 @@ export default function Landing() {
         <div className="lp-hero-copy">
           <div className="eyebrow"><span className="live-dot"/> Contract-powered community matrix</div>
           <h1>Your network.<br/><em>Your future.</em></h1>
-          <p>Digital Future is a membership protocol where every payment, placement and reward is handled by a public smart contract. One $25 ticket, no administrator keys, and every rule readable on-chain.</p>
+          <p>Digital Future is a membership protocol where every payment, placement and reward is handled by a public smart contract. One $25 membership gives you access to seven optional pools.</p>
           <div className="lp-hero-actions">
             <a className="primary" href={APP_URL}>Open the app <ArrowRight size={18}/></a>
             <a className="text-button" href="#how">See how it works <ArrowUpRight size={16}/></a>
@@ -70,7 +73,7 @@ export default function Landing() {
             <div><dt>$25</dt><dd>one-time entry</dd></div>
             <div><dt>2</dt><dd>matrices</dd></div>
             <div><dt>7</dt><dd>optional pools</dd></div>
-            <div><dt>0</dt><dd>admin keys</dd></div>
+            <div><dt>1</dt><dd>main contract</dd></div>
           </dl>
         </div>
         <div className="lp-hero-visual hero-visual">
@@ -125,7 +128,7 @@ export default function Landing() {
       <section className="lp-section lp-reveal" id="trust">
         <div className="lp-head"><span className="section-kicker">Transparency</span><h2>Rules you can read</h2></div>
         <div className="trust-strip">
-          <div><ShieldCheck/><p><b>No administrator keys</b><span>Core membership rules cannot be changed after deployment.</span></p></div>
+          <div><ShieldCheck/><p><b>Upgradeable contract</b><span>The upgrade owner can change membership and pool rules.</span></p></div>
           <div><ExternalLink/><p><b>Fully verifiable</b><span>Balances and reward events are publicly auditable.</span></p></div>
           <div><Gem/><p><b>Stablecoin accounting</b><span>USD-denominated payments with 6-decimal precision.</span></p></div>
         </div>

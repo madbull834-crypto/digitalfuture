@@ -3,23 +3,19 @@ pragma solidity ^0.8.26;
 
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
-import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {DigitalFutureMembership} from "./DigitalFutureMembership.sol";
 import {Checkpoints} from "@openzeppelin/contracts/utils/structs/Checkpoints.sol";
 import {ClubHistory} from "./ClubHistory.sol";
 import {WeeklyClub} from "./WeeklyClub.sol";
 
 /// @notice Optional pool entry, team income and funded sequential upgrades.
-contract DigitalFuturePools is ReentrancyGuard {
+abstract contract DigitalFuturePools is DigitalFutureMembership {
     using SafeERC20 for IERC20;
     using ClubHistory for Checkpoints.Trace256;
     using WeeklyClub for WeeklyClub.State;
 
-    DigitalFutureMembership public immutable membership;
-    IERC20 public immutable paymentToken;
-    uint256[7] private prices = [uint256(15e6), 25e6, 50e6, 100e6, 200e6, 500e6, 1000e6];
-    uint256[7] private directRates = [uint256(1e6), 2e6, 4e6, 8e6, 16e6, 30e6, 60e6];
-    uint256[7] private secondRates = [uint256(11e6), 17e6, 34e6, 68e6, 136e6, 370e6, 740e6];
+    // Membership sets bit zero permanently on the third direct registration.
+    uint8 private constant THREE_DIRECTS = 1;
 
     struct Progress {
         uint8 directs;
@@ -40,11 +36,11 @@ contract DigitalFuturePools is ReentrancyGuard {
     mapping(address => uint256) public poolClaimable;
     mapping(address => mapping(uint8 => uint256)) public poolLevelEarned;
     uint256 public poolLiability;
-    uint256 public diamondReserve;
-    uint256 public developmentReserve;
+    uint256 public poolDiamondReserve;
+    uint256 public poolDevelopmentReserve;
     Checkpoints.Trace256 private clubInflow;
-    Checkpoints.Trace256 private eachClubInflow;
-    WeeklyClub.State private weeklyClubs;
+    Checkpoints.Trace256 private poolEachClubInflow;
+    WeeklyClub.State private poolWeeklyClubs;
 
     event PoolJoined(address indexed member, uint8 indexed poolId, uint256 amount);
     event PoolIncomeUnlocked(address indexed member, uint8 indexed poolId, uint256 incomePath);
@@ -59,26 +55,37 @@ contract DigitalFuturePools is ReentrancyGuard {
     error InvalidPool();
     error PoolAlreadyJoined();
     error PreviousPoolRequired();
-    error InexactTransfer();
-    error NothingToWithdraw();
 
-    constructor(DigitalFutureMembership membership_) {
-        membership = membership_;
-        paymentToken = membership_.paymentToken();
-        weeklyClubs.initialize();
+    function root() public view returns (address) {
+        return memberWallet[1];
     }
 
-    function poolPrice(uint8 poolId) public view returns (uint256) {
+    function _initializePools() internal onlyInitializing {
+        poolWeeklyClubs.initialize();
+    }
+
+    function poolPrice(uint8 poolId) public pure returns (uint256) {
         if (poolId == 0 || poolId > 7) revert InvalidPool();
+        uint256[7] memory prices = [uint256(15e6), 25e6, 50e6, 100e6, 200e6, 500e6, 1000e6];
         return prices[poolId - 1];
     }
 
+    function _directRate(uint8 poolId) private pure returns (uint256) {
+        uint256[7] memory rates = [uint256(1e6), 2e6, 4e6, 8e6, 16e6, 30e6, 60e6];
+        return rates[poolId - 1];
+    }
+
+    function _secondRate(uint8 poolId) private pure returns (uint256) {
+        uint256[7] memory rates = [uint256(11e6), 17e6, 34e6, 68e6, 136e6, 370e6, 740e6];
+        return rates[poolId - 1];
+    }
+
     function poolIncomePlan(uint8 poolId)
-        external view returns (uint256 directRate, uint256 secondRate, uint256 total, uint256 nextPrice)
+        external pure returns (uint256 directRate, uint256 secondRate, uint256 total, uint256 nextPrice)
     {
         poolPrice(poolId);
-        directRate = directRates[poolId - 1];
-        secondRate = secondRates[poolId - 1];
+        directRate = _directRate(poolId);
+        secondRate = _secondRate(poolId);
         total = 3 * directRate + 9 * secondRate;
         nextPrice = poolId < 7 ? poolPrice(poolId + 1) : 0;
     }
@@ -99,7 +106,7 @@ contract DigitalFuturePools is ReentrancyGuard {
     }
 
     function joinPool(uint8 poolId) external nonReentrant {
-        (uint256 memberId,,) = membership.members(msg.sender);
+        uint256 memberId = members[msg.sender].id;
         if (memberId == 0) revert MembershipRequired();
 
         uint256 price = poolPrice(poolId);
@@ -123,31 +130,31 @@ contract DigitalFuturePools is ReentrancyGuard {
 
     function poolClubPeriod(uint256 start, uint256 close) external view returns (uint256 diamond, uint256 perWithdrawalClub) {
         ClubHistory.validateWindow(start, close);
-        return (clubInflow.deposits(start, close), eachClubInflow.deposits(start, close));
+        return (clubInflow.deposits(start, close), poolEachClubInflow.deposits(start, close));
     }
 
-    function nextClubClose() external view returns (uint256) {
-        return weeklyClubs.nextClose;
+    function poolNextClubClose() external view returns (uint256) {
+        return poolWeeklyClubs.nextClose;
     }
 
-    function settleClubWeek() external {
-        uint256 close = weeklyClubs.nextClose;
-        (, uint256[6] memory counts) = membership.clubSnapshot(address(0), close);
-        uint256 perClub = eachClubInflow.deposits(close - WeeklyClub.WEEK, close);
-        weeklyClubs.settle(WeeklyClub.allocations(perClub, 0), counts);
+    function poolSettleClubWeek() external {
+        uint256 close = poolWeeklyClubs.nextClose;
+        (, uint256[6] memory counts) = clubSnapshot(address(0), close);
+        uint256 perClub = poolEachClubInflow.deposits(close - WeeklyClub.WEEK, close);
+        poolWeeklyClubs.settle(WeeklyClub.allocations(perClub, 0), counts);
     }
 
-    function previewClubPayout(address account, uint256 close)
+    function poolPreviewClubPayout(address account, uint256 close)
         external view returns (uint256 diamond, uint256 crown, bool settled, bool claimed)
     {
-        (uint8 flags,) = membership.clubSnapshot(account, close);
-        return weeklyClubs.preview(account, close, flags);
+        (uint8 flags,) = clubSnapshot(account, close);
+        return poolWeeklyClubs.preview(account, close, flags);
     }
 
-    function claimClubPayout(uint256 close) external nonReentrant {
-        (uint8 flags,) = membership.clubSnapshot(msg.sender, close);
-        (uint256 diamond,) = weeklyClubs.claim(msg.sender, close, flags);
-        diamondReserve -= diamond;
+    function poolClaimClubPayout(uint256 close) external nonReentrant {
+        (uint8 flags,) = clubSnapshot(msg.sender, close);
+        (uint256 diamond,) = poolWeeklyClubs.claim(msg.sender, close, flags);
+        poolDiamondReserve -= diamond;
         _sendExact(msg.sender, diamond);
         emit PoolClubPayoutClaimed(msg.sender, close, diamond);
     }
@@ -155,21 +162,15 @@ contract DigitalFuturePools is ReentrancyGuard {
     function withdrawPoolIncome() external nonReentrant {
         uint256 gross = poolClaimable[msg.sender];
         if (gross == 0) revert NothingToWithdraw();
-        (uint256 net, uint256 diamond, uint256 development) = membership.previewWithdrawal(gross);
+        (uint256 net, uint256 diamond, uint256 development) = previewWithdrawal(gross);
         poolClaimable[msg.sender] = 0;
         poolLiability -= gross;
-        diamondReserve += diamond;
+        poolDiamondReserve += diamond;
         clubInflow.add(diamond);
-        eachClubInflow.add(membership.withdrawalClubShare(gross));
-        developmentReserve += development;
+        poolEachClubInflow.add(withdrawalClubShare(gross));
+        poolDevelopmentReserve += development;
         _sendExact(msg.sender, net);
         emit PoolIncomeWithdrawn(msg.sender, gross, net, diamond, development);
-    }
-
-    function _sendExact(address to, uint256 amount) private {
-        uint256 balanceBefore = paymentToken.balanceOf(to);
-        paymentToken.safeTransfer(to, amount);
-        if (paymentToken.balanceOf(to) != balanceBefore + amount) revert InexactTransfer();
     }
 
     function _activate(address member, uint8 poolId, uint256 price) private {
@@ -185,12 +186,12 @@ contract DigitalFuturePools is ReentrancyGuard {
             address grandparent = _sponsorOf(sponsor);
             Progress storage memberProgress = poolProgress[poolId][member];
             Progress storage sponsorProgress = poolProgress[poolId][sponsor];
-            uint256 secondRate = secondRates[poolId - 1];
+            uint256 secondRate = _secondRate(poolId);
 
             if (sponsorProgress.directs < 3) {
                 ++sponsorProgress.directs;
                 memberProgress.selectedBySponsor = true;
-                upgradeFunds[poolId] -= directRates[poolId - 1];
+                upgradeFunds[poolId] -= _directRate(poolId);
 
                 // An active, selected branch contributes immediately. An inactive branch's
                 // qualified entries are earmarked until that branch activates.
@@ -219,13 +220,13 @@ contract DigitalFuturePools is ReentrancyGuard {
         Progress storage progress = poolProgress[poolId][member];
         if (progress.directs == 3 && !progress.firstPaid) {
             progress.firstPaid = true;
-            uint256 first = 3 * directRates[poolId - 1];
-            emit PoolIncomeUnlocked(member, poolId, first + 9 * secondRates[poolId - 1]);
+            uint256 first = 3 * _directRate(poolId);
+            emit PoolIncomeUnlocked(member, poolId, first + 9 * _secondRate(poolId));
             _credit(member, poolId, 1, first);
         }
         if (progress.secondLevel == 9 && !progress.secondPaid) {
             progress.secondPaid = true;
-            _credit(member, poolId, 2, 9 * secondRates[poolId - 1]);
+            _credit(member, poolId, 2, 9 * _secondRate(poolId));
             if (poolId < 7 && highestPool[member] == poolId) {
                 upgradeQueue[poolId].push(member);
                 emit PoolUpgradeQueued(member, poolId);
@@ -245,9 +246,11 @@ contract DigitalFuturePools is ReentrancyGuard {
             if (activatedAt[sponsor][poolId] != 0) {
                 uint256 amount = uint256(rates[index]) * 10_000;
                 upgradeFunds[poolId] -= amount;
-                poolLevelEarned[sponsor][poolId] += amount;
-                _accrue(sponsor, poolId, amount);
-                emit PoolLevelIncomeCredited(sponsor, entrant, poolId, index + 1, amount);
+                address receiver = sponsor == root() || (referralQualifications[sponsor] & THREE_DIRECTS) != 0
+                    ? sponsor : root();
+                poolLevelEarned[receiver][poolId] += amount;
+                _accrue(receiver, poolId, amount);
+                emit PoolLevelIncomeCredited(receiver, entrant, poolId, index + 1, amount);
             }
             sponsor = _sponsorOf(sponsor);
         }
@@ -279,6 +282,6 @@ contract DigitalFuturePools is ReentrancyGuard {
     }
 
     function _sponsorOf(address account) private view returns (address sponsor) {
-        (, sponsor,) = membership.members(account);
+        sponsor = members[account].sponsor;
     }
 }

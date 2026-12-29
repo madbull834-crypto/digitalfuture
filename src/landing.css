@@ -77,13 +77,16 @@
   .lp-pools { grid-template-columns: repeat(4, 1fr) }
 }
 
-@media (max-width: 780px) {
+@media (max-width: 1080px) {
   .lp .lp-menu { display: flex }
   .lp-links { display: none }
   .lp-links.open {
     display: grid; position: absolute; top: 72px; left: 0; right: 0; padding: 12px 4.2% 18px;
     background: rgba(5, 8, 6, .97); border-bottom: 1px solid var(--line)
   }
+}
+
+@media (max-width: 780px) {
   .lp-section { padding: 64px 0 }
   .lp-clubs { grid-template-columns: 1fr }
   .lp-pools { grid-template-columns: repeat(2, 1fr) }
@@ -99,4 +102,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .lp-reveal { opacity: 1; transform: none; transition: none }
+}
+@media (max-width: 520px) {
+  .lp-top:has(.sign-out), .lp-top:has(.sign-out) .lp-top-actions { gap: 6px }
+  .lp-top:has(.sign-out) .logo > div:last-child,
+  .lp-top:has(.sign-out) .lp-open svg, .lp-top .sign-out svg { display: none }
+  .lp-top .sign-out, .lp-top:has(.sign-out) .lp-open { padding: 0 10px; white-space: nowrap }
 }

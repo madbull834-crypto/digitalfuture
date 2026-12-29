@@ -265,6 +265,8 @@ header h1 { font-family: 'Space Grotesk'; font-size: 20px; margin: 0; letter-spa
 .flow p { font-size: 14px; color: var(--muted); line-height: 1.6; margin: 0 }
 
 /* ---------- Pool journey ---------- */
+.pools-section .pool-level-status { color: var(--muted); line-height: 1.6; margin: 0 0 24px }
+.pools-section .pool-level-status strong { color: var(--green) }
 .journey { position: relative }
 .journey-track { height: 3px; border-radius: 3px; background: rgba(255, 255, 255, .06); margin: 0 0 22px; overflow: hidden }
 .journey-track i { display: block; height: 100%; background: linear-gradient(90deg, #4cff6a, #52dfff, #af83ff, #ffc75a); transition: width .8s var(--ease) }

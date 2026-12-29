@@ -1,3 +1,4 @@
+const { deployMain } = require("../scripts/deploy-membership.cjs");
 const { expect } = require("chai");
 const { ethers } = require("hardhat");
 const { time } = require("@nomicfoundation/hardhat-network-helpers");
@@ -6,10 +7,8 @@ describe("DigitalFuturePools", function () {
   it("requires membership, keeps payment optional, and records each of the seven pools once", async function () {
     const [genesis, member] = await ethers.getSigners();
     const token = await (await ethers.getContractFactory("MockUSDT")).deploy();
-    const membership = await (await ethers.getContractFactory("DigitalFutureMembership")).deploy(
-      await token.getAddress(), genesis.address,
-    );
-    const pools = await (await ethers.getContractFactory("DigitalFuturePools")).deploy(await membership.getAddress());
+    const membership = await deployMain(genesis, token);
+    const pools = membership;
     const target = await pools.getAddress();
     const usd = (value) => ethers.parseUnits(String(value), 6);
     await token.mint(member.address, usd(2500));
@@ -17,7 +16,7 @@ describe("DigitalFuturePools", function () {
     await token.connect(member).approve(await membership.getAddress(), usd(25));
     await membership.connect(member).join(genesis.address);
     expect(await token.balanceOf(member.address)).to.equal(usd(2475));
-    expect(await token.balanceOf(target)).to.equal(0);
+    expect(await token.balanceOf(target)).to.equal(usd(25));
     expect(await pools.highestPool(member.address)).to.equal(0);
     await expect(pools.connect(member).joinPool(2)).to.be.revertedWithCustomError(pools, "PreviousPoolRequired");
     await expect(pools.connect(member).joinPool(1)).to.be.reverted;
@@ -34,16 +33,15 @@ describe("DigitalFuturePools", function () {
       await expect(pools.connect(member).joinPool(id)).to.be.revertedWithCustomError(pools, "PoolAlreadyJoined");
     }
     expect(await pools.highestPool(member.address)).to.equal(7);
-    expect(await token.balanceOf(target)).to.equal(usd(1890));
-    expect(await token.balanceOf(await membership.getAddress())).to.equal(usd(25));
+    expect(await token.balanceOf(target)).to.equal(usd(1890 + 25));
   });
 
   it("caps three branches at three second-level entries and settles all seven pools", async function () {
     const [upstream, root, a, b, c, excluded, a1, a2, a3, extraA, b1, b2, b3, c1, c2, c3, excludedChild] = await ethers.getSigners();
     const usd = (value) => ethers.parseUnits(String(value), 6);
     const token = await (await ethers.getContractFactory("MockUSDT")).deploy();
-    const membership = await (await ethers.getContractFactory("DigitalFutureMembership")).deploy(await token.getAddress(), upstream.address);
-    const pools = await (await ethers.getContractFactory("DigitalFuturePools")).deploy(await membership.getAddress());
+    const membership = await deployMain(upstream, token);
+    const pools = membership;
     const membershipAddress = await membership.getAddress();
     const poolAddress = await pools.getAddress();
     await token.mint(upstream.address, usd(1890));
@@ -111,18 +109,57 @@ describe("DigitalFuturePools", function () {
     expect(await token.balanceOf(root.address)).to.equal(net);
     const reserves = await Promise.all(expected.map((_, index) => pools.poolReserve(index + 1)));
     expect(await token.balanceOf(poolAddress)).to.equal(
-      reserves.reduce((sum, reserve) => sum + reserve, 0n) + await pools.poolLiability() + diamond + development,
+      usd(25 * (team.length + 1)) + reserves.reduce((sum, reserve) => sum + reserve, 0n) + await pools.poolLiability() + diamond + development,
     );
     await expect(pools.connect(root).withdrawPoolIncome()).to.be.revertedWithCustomError(pools, "NothingToWithdraw");
-    const week = await pools.nextClubClose();
+    const week = await pools.poolNextClubClose();
     await time.increaseTo(week);
-    await pools.settleClubWeek();
-    const payout = await pools.previewClubPayout(root.address, week);
+    await pools.poolSettleClubWeek();
+    const payout = await pools.poolPreviewClubPayout(root.address, week);
     expect(payout.diamond).to.be.greaterThan(0);
     expect(payout.crown).to.equal(0);
-    await expect(pools.connect(root).claimClubPayout(week)).to.emit(pools, "PoolClubPayoutClaimed")
+    await expect(pools.connect(root).poolClaimClubPayout(week)).to.emit(pools, "PoolClubPayoutClaimed")
       .withArgs(root.address, week, payout.diamond);
-    await expect(pools.connect(root).claimClubPayout(week)).to.be.revertedWithCustomError(pools, "ClubWeekAlreadyClaimed");
+    await expect(pools.connect(root).poolClaimClubPayout(week)).to.be.revertedWithCustomError(pools, "ClubWeekAlreadyClaimed");
+  });
+
+  it("redirects locked level income permanently and unlocks all seven pools with three membership directs", async function () {
+    const [root, sponsor, first, second, third] = await ethers.getSigners();
+    const token = await (await ethers.getContractFactory("MockUSDT")).deploy();
+    const membership = await deployMain(root, token);
+    const pools = membership;
+    async function register(user, referrer) {
+      await token.mint(user.address, 2000_000000n);
+      await token.connect(user).approve(membership.target, 25_000000n);
+      await membership.connect(user).join(referrer.address);
+      await token.connect(user).approve(pools.target, ethers.MaxUint256);
+    }
+    await register(sponsor, root);
+    await register(first, sponsor);
+    await register(second, sponsor);
+    let diverted = 0n;
+    for (let id = 1; id <= 7; id++) {
+      await pools.connect(sponsor).joinPool(id);
+      const rate = (await pools.poolLevelRates(id))[0] * 10_000n;
+      await expect(pools.connect(first).joinPool(id)).to.emit(pools, "PoolLevelIncomeCredited")
+        .withArgs(root.address, first.address, id, 1, rate);
+      diverted += rate;
+      expect(await pools.poolLevelEarned(sponsor.address, id)).to.equal(0);
+    }
+    expect(await pools.poolClaimable(root.address)).to.equal(diverted);
+    await register(third, sponsor); // No pool purchase by the third direct.
+    expect(await pools.poolClaimable(sponsor.address)).to.equal(0);
+    for (let id = 1; id <= 7; id++) {
+      const rate = (await pools.poolLevelRates(id))[0] * 10_000n;
+      await expect(pools.connect(second).joinPool(id)).to.emit(pools, "PoolLevelIncomeCredited")
+        .withArgs(sponsor.address, second.address, id, 1, rate);
+      expect(await pools.poolLevelEarned(sponsor.address, id)).to.equal(rate);
+      expect(await pools.poolLevelEarned(root.address, id)).to.equal(rate);
+    }
+    expect(await pools.poolClaimable(sponsor.address)).to.equal(diverted);
+    expect(await pools.poolLiability()).to.equal(diverted * 2n);
+    await pools.connect(root).withdrawPoolIncome();
+    expect(await pools.poolLiability()).to.equal(diverted);
   });
 
   it("uses the PDF rates, skips inactive uplines without compression, and stops after depth 10", async function () {
@@ -130,8 +167,8 @@ describe("DigitalFuturePools", function () {
     const team = signers.slice(0, 12);
     const usd = (value) => ethers.parseUnits(String(value), 6);
     const token = await (await ethers.getContractFactory("MockUSDT")).deploy();
-    const membership = await (await ethers.getContractFactory("DigitalFutureMembership")).deploy(await token.getAddress(), root.address);
-    const pools = await (await ethers.getContractFactory("DigitalFuturePools")).deploy(await membership.getAddress());
+    const membership = await deployMain(root, token);
+    const pools = membership;
     const poolAddress = await pools.getAddress();
     const membershipAddress = await membership.getAddress();
     const { poolIncomeReference } = await import("../src/membership.js");
@@ -151,6 +188,14 @@ describe("DigitalFuturePools", function () {
       await token.mint(member.address, usd(40));
       await token.connect(member).approve(membershipAddress, usd(25));
       await membership.connect(member).join(sponsor.address);
+      if (index === 11) {
+        // Qualify just the tenth upline with two additional membership-only referrals.
+        for (const direct of signers.slice(12, 14)) {
+          await token.mint(direct.address, usd(25));
+          await token.connect(direct).approve(membershipAddress, usd(25));
+          await membership.connect(direct).join(team[1].address);
+        }
+      }
       if (index !== 7) {
         await token.connect(member).approve(poolAddress, usd(15));
         lastReceipt = await (await pools.connect(member).joinPool(1)).wait();
@@ -164,7 +209,7 @@ describe("DigitalFuturePools", function () {
     const depths = [1, 2, 3, 5, 6, 7, 8, 9, 10];
     expect(credits.map(({ args }) => args.depth)).to.deep.equal(depths.map(BigInt));
     for (const [index, depth] of depths.entries()) {
-      expect(credits[index].args.receiver).to.equal(team[11 - depth].address);
+      expect(credits[index].args.receiver).to.equal(depth === 10 ? team[1].address : root.address);
       expect(credits[index].args.amount).to.equal(usd(depth <= 2 ? "0.50" : "0.25"));
     }
   });
