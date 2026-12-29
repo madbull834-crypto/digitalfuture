@@ -640,7 +640,7 @@ export default function MembershipApp() {
   }
 
   return <div className="membership-shell">
-    <aside className="membership-sidebar"><a className="membership-brand" href="/">Digital <strong>Future</strong></a>
+    <aside className="membership-sidebar"><a className="membership-brand" href="?view=app">Digital <strong>Future</strong></a>
       <nav aria-label="Dashboard sections">{sections.map((name) => <a key={name} href={`#${slug(name)}`} aria-current={section === name ? "page" : undefined}>{name}</a>)}</nav>
     </aside>
     <div className="membership-main">

@@ -1,10 +1,15 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import Landing from "./Landing";
 import MembershipApp from "./MembershipApp";
 import "./styles.css";
 
-const showDetails = new URLSearchParams(window.location.search).get("view") === "details";
+// "/" is the landing page, "?view=app" the dashboard, "?view=details" the protocol details.
+// Referral links ("/?ref=0x…") open the dashboard directly so the sponsor is prefilled.
+const params = new URLSearchParams(window.location.search);
+const view = params.get("view");
+const Page = view === "details" ? MembershipApp : view === "app" || params.has("ref") ? App : Landing;
 ReactDOM.createRoot(document.getElementById("root")).render(
-  <React.StrictMode>{showDetails ? <MembershipApp /> : <App />}</React.StrictMode>
+  <React.StrictMode><Page /></React.StrictMode>
 );

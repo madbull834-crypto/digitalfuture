@@ -184,7 +184,7 @@ const short = (value = "") => value ? `${value.slice(0, 6)}…${value.slice(-4)}
 const usd = (value) => `$${Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
 
 function Logo() {
-  return <div className="logo"><div className="logo-mark"><span /></div><div><b>Digital</b><strong>Future</strong></div></div>;
+  return <a className="logo" href="/" aria-label="Digital Future home"><div className="logo-mark"><span /></div><div><b>Digital</b><strong>Future</strong></div></a>;
 }
 
 function App() {

@@ -1,0 +1,102 @@
+/* Landing page. The dashboard styles bare header/nav/main/footer tags, so those are reset here. */
+.lp { position: relative; min-height: 100vh; overflow-x: clip }
+.lp .logo { color: inherit }
+
+.lp-top {
+  position: sticky; top: 0; z-index: 10; height: 72px; padding: 0 max(4.2%, calc((100% - 1180px) / 2));
+  display: flex; align-items: center; justify-content: space-between; gap: 24px;
+  background: rgba(5, 8, 6, .75); backdrop-filter: blur(14px); border-bottom: 1px solid var(--line);
+}
+.lp-links { margin: 0; display: flex; gap: 4px }
+.lp-links a { height: 40px; padding: 0 14px; display: flex; align-items: center; border-radius: 10px; font-size: 14px; font-weight: 600; color: #a3afa6; border: 0; transition: color .2s, background .2s }
+.lp-links a:hover { color: #f1f8f2; background: rgba(255, 255, 255, .04) }
+.lp-top-actions { display: flex; align-items: center; gap: 10px }
+.lp-open { height: 42px; font-size: 14px; padding: 0 18px }
+.lp .lp-menu { display: none }
+
+.lp-main { width: min(1180px, 91.6%); margin: 0 auto; position: relative; z-index: 1 }
+
+.lp-hero { min-height: min(calc(100vh - 72px), 820px); display: grid; grid-template-columns: 1.05fr 1fr; gap: 24px; align-items: center; padding: 40px 0 }
+.lp-hero h1 { font: 700 clamp(48px, 6.4vw, 92px)/.95 'Space Grotesk'; letter-spacing: -.05em; margin: 20px 0 24px; animation: rise .9s var(--ease) both }
+.lp-hero h1 em { font-style: normal; color: var(--green) }
+.lp-hero-copy > p { max-width: 520px; color: var(--muted); font-size: 18px; line-height: 1.65; margin: 0; animation: rise .9s .1s var(--ease) both }
+.lp-hero-actions { display: flex; align-items: center; gap: 24px; margin-top: 34px; animation: rise .9s .2s var(--ease) both }
+.lp-hero-actions .primary { height: 54px; padding: 0 26px; font-size: 16px }
+
+.lp-section { padding: 88px 0; border-top: 1px solid var(--line) }
+.lp-head { max-width: 640px; margin-bottom: 40px }
+.lp-head h2, .lp-cta h2 { font: 700 clamp(32px, 4vw, 48px)/1.05 'Space Grotesk'; letter-spacing: -.035em; margin: 14px 0 0 }
+.lp-head p { color: var(--muted); font-size: 16px; line-height: 1.65; margin: 16px 0 0 }
+
+.lp-steps { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px }
+.lp-steps li { position: relative; padding: 26px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel) }
+.lp-step-no { position: absolute; top: 24px; right: 24px; font: 600 13px 'Space Grotesk'; color: var(--dim) }
+.lp-steps h3 { font: 700 18px 'Space Grotesk'; margin: 20px 0 8px }
+.lp-steps p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.6 }
+
+.lp-ticket { display: grid; grid-template-columns: 1fr 1.2fr; gap: 48px; align-items: start }
+.lp-split { padding: 28px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel) }
+.lp-bar { display: flex; gap: 4px; height: 14px; margin-bottom: 24px }
+.lp-bar i { border-radius: 4px }
+.lp-split ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px }
+.lp-split li { display: flex; gap: 20px; align-items: baseline; padding: 14px 0; border-top: 1px solid var(--line) }
+.lp-split li:first-child { border-top: 0 }
+.lp-split li > b { font: 700 26px 'Space Grotesk'; min-width: 52px }
+.lp-split strong { font-size: 15px }
+.lp-split li p { margin: 4px 0 0; color: var(--muted); font-size: 14px; line-height: 1.55 }
+
+.lp-pools { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px }
+.lp-pools div { padding: 18px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel) }
+.lp-pools span { display: block; font-size: 12px; font-weight: 700; color: var(--dim) }
+.lp-pools b { display: block; margin-top: 8px; font: 700 18px 'Space Grotesk'; white-space: nowrap }
+.lp-clubs { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px }
+.lp-clubs div { display: flex; gap: 14px; padding: 22px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel) }
+.lp-clubs svg { color: var(--green); flex: 0 0 auto; margin-top: 2px }
+.lp-clubs p { margin: 0 }
+.lp-clubs b { display: block; font-size: 15px }
+.lp-clubs span { display: block; margin-top: 6px; color: var(--muted); font-size: 14px; line-height: 1.55 }
+
+.lp-risk { max-width: 760px; margin: 28px 0 0; padding: 16px 18px; border-left: 2px solid #ffc44c; background: rgba(255, 196, 76, .05); color: #c9c1ac; font-size: 14px; line-height: 1.6; border-radius: 0 10px 10px 0 }
+
+.lp-cta { margin: 0 0 72px; padding: 64px 32px; text-align: center; border: 1px solid rgba(76, 255, 106, .18); border-radius: 24px; background: radial-gradient(600px 260px at 50% 0, rgba(76, 255, 106, .08), transparent 70%), var(--panel) }
+.lp-cta p { max-width: 520px; margin: 16px auto 30px; color: var(--muted); font-size: 16px; line-height: 1.65 }
+.lp-cta .primary { height: 54px; padding: 0 28px; font-size: 16px }
+
+.lp-footer { border-top: 1px solid var(--line); padding: 30px 0 44px; display: flex; align-items: center; justify-content: space-between; gap: 20px }
+
+.lp-reveal { opacity: 0; transform: translateY(24px); transition: opacity .8s var(--ease), transform .8s var(--ease) }
+.lp-reveal.in { opacity: 1; transform: none }
+
+@media (max-width: 1050px) {
+  .lp-hero { grid-template-columns: 1fr; min-height: 0; text-align: center; padding-top: 56px }
+  .lp-hero-copy > p { margin: 0 auto }
+  .lp-hero-actions, .lp-hero .eyebrow { justify-content: center }
+  .lp-hero .hero-facts { justify-content: center }
+  .lp-steps { grid-template-columns: 1fr 1fr }
+  .lp-ticket { grid-template-columns: 1fr; gap: 0 }
+  .lp-pools { grid-template-columns: repeat(4, 1fr) }
+}
+
+@media (max-width: 780px) {
+  .lp .lp-menu { display: flex }
+  .lp-links { display: none }
+  .lp-links.open {
+    display: grid; position: absolute; top: 72px; left: 0; right: 0; padding: 12px 4.2% 18px;
+    background: rgba(5, 8, 6, .97); border-bottom: 1px solid var(--line)
+  }
+  .lp-section { padding: 64px 0 }
+  .lp-clubs { grid-template-columns: 1fr }
+  .lp-pools { grid-template-columns: repeat(2, 1fr) }
+  .lp-footer { flex-direction: column; text-align: center }
+}
+
+@media (max-width: 480px) {
+  .lp-open { padding: 0 14px }
+  .lp-steps { grid-template-columns: 1fr }
+  .lp-hero-actions { flex-direction: column; gap: 18px }
+  .lp-cta { padding: 48px 20px }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-reveal { opacity: 1; transform: none; transition: none }
+}
