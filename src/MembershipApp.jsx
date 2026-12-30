@@ -34,7 +34,11 @@ async function providerForMembership() {
 
 async function approvePayment(signer, tokenAddress, spender, price) {
   const token = new Contract(tokenAddress, TOKEN_ABI, signer);
-  const allowance = await token.allowance(await signer.getAddress(), spender);
+  const wallet = await signer.getAddress();
+  const [balance, allowance] = await Promise.all([token.balanceOf(wallet), token.allowance(wallet, spender)]);
+  if (balance < price) {
+    throw new Error(`You have ${formatUnits(balance, 6)} USDT. This payment requires ${formatUnits(price, 6)} USDT.`);
+  }
   if (allowance >= price) return;
   if (allowance > 0n) await (await token.approve(spender, 0n)).wait();
   await (await token.approve(spender, price)).wait();
@@ -51,8 +55,9 @@ async function readWorkingProgress(contract, account, member, at) {
   }
 
   const upgradeLevels = Array.from({ length: Math.max(0, Math.min(15, level + 1) - 1) }, (_, index) => index + 2);
-  const [seats, earned, upgrades] = await Promise.all([
+  const [seats, sponsorId, earned, upgrades] = await Promise.all([
     level ? contract.workingSeats(account, level, at) : 0n,
+    member.sponsor === ZeroAddress ? 0n : contract.members(member.sponsor, at).then((entry) => entry.id),
     contract.workingEarned(account, at),
     Promise.all(upgradeLevels.map(async (upgradeLevel) => {
       const entry = await contract.workingUpgrades(account, upgradeLevel, at);
@@ -61,7 +66,7 @@ async function readWorkingProgress(contract, account, member, at) {
       return { level: upgradeLevel, funding: entry.funding, required: plan.entryAmount };
     })),
   ]);
-  return { level, seats, earned, pending: upgrades.filter(Boolean), hasSponsor: member.sponsor !== ZeroAddress };
+  return { id: member.id, sponsorId, level, seats, earned, pending: upgrades.filter(Boolean), hasSponsor: member.sponsor !== ZeroAddress };
 }
 
 async function readNonWorkingProgress(contract, id, at) {
@@ -118,17 +123,24 @@ async function readPoolIncome(contract, account, highest, at, isRoot) {
 async function testnetToken(contract, runner, overrides = {}) {
   if (chainId !== "97") throw new Error("Switch to BSC testnet to claim mock USDT.");
   return new Contract(await contract.paymentToken(overrides), [
+    ...TOKEN_ABI,
     "function claimed(address) view returns (bool)",
     "function claim()",
   ], runner);
 }
 
-export function TestnetClaim({ data, busy, submit }) {
-  if (data?.mockClaimed === undefined) return null;
-  if (data.mockClaimed) return <p>This wallet has claimed its 25 mock USDT.</p>;
-  return <button type="button" className="ghost" disabled={busy} onClick={() => submit("faucet")}>
-    Claim 25 mock USDT (once per wallet)
-  </button>;
+export function TestnetClaim({ payment, busy, submit }) {
+  if (!payment) return null;
+  const { claimed, balance, price } = payment;
+  const units = (value) => formatUnits(value, 6).replace(/\.0$/, "");
+  return <div className="mock-funds">
+    <p role="status">Balance: <strong>{units(balance)} mock USDT</strong></p>
+    {balance < price && <p>Registration requires {units(price)} mock USDT. {claimed
+      ? "This wallet already used its one-time claim."
+      : "Claim your test tokens first, then wait for confirmation."}</p>}
+    {!claimed && <button type="button" className={balance < price ? "primary" : "ghost"}
+      disabled={busy} onClick={() => submit("faucet")}>Claim 25 mock USDT</button>}
+  </div>;
 }
 
 export function useMembership() {
@@ -139,9 +151,14 @@ export function useMembership() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
+  const [placements, setPlacements] = useState(null);
+  const matrices = placements?.account === account ? placements : null;
   const [registration, setRegistration] = useState(null);
   const member = registration?.account === account ? registration.member : null;
   const active = Boolean(member?.id);
+  const [funds, setFunds] = useState(null);
+  const payment = funds?.account === account ? funds : null;
+  const canJoin = member?.id === 0n && (chainId !== "97" || (payment && payment.balance >= payment.price));
   const referral = active ? `${location.origin}${location.pathname}?ref=${getAddress(account)}#ticket` : "";
   const membershipStatus = !address ? "Membership contract not configured."
     : !account ? "Connect a wallet to check your membership."
@@ -150,6 +167,8 @@ export function useMembership() {
 
   useEffect(() => {
     setRegistration(null);
+    setPlacements(null);
+    setFunds(null);
     setData(null);
     setError("");
     setNotice("");
@@ -159,6 +178,8 @@ export function useMembership() {
     const ethereum = window.ethereum;
     const networkChanged = () => {
       setRegistration(null);
+      setPlacements(null);
+      setFunds(null);
       setError("");
       setData(null);
       setRevision((current) => current + 1);
@@ -183,25 +204,35 @@ export function useMembership() {
         checked = true;
         setRegistration({ account, member });
         setError("");
+        if (chainId === "97") {
+          const token = await testnetToken(contract, provider);
+          const [claimed, balance, price] = await Promise.all([
+            token.claimed(account), token.balanceOf(account), contract.JOIN_PRICE(),
+          ]);
+          if (!current) return;
+          setFunds({ account, claimed, balance, price: member.id ? 0n : price });
+        }
         const at = { blockTag: await provider.getBlockNumber() };
+        // Matrix progress is independent of pool and reward reads.
+        if (member.id) {
+          const [working, nonWorking] = await Promise.allSettled([
+            readWorkingProgress(contract, account, member, at),
+            readNonWorkingProgress(contract, member.id, at),
+          ]);
+          if (!current) return;
+          setPlacements({ account, working: working.value, nonWorking: nonWorking.value });
+        }
         const [count, earned, claimable, team, crown, diamond, development] = await Promise.all([
           contract.memberCount(at), contract.directEarned(account, at),
           contract.claimable(account, at), contract.referralTeam(account, at), contract.crownReserve(at),
           contract.diamondReserve(at), contract.developmentReserve(at),
         ]);
-        const [working, nonWorking, withdrawal, progress, nonWorkingProgress, clubs] = await Promise.all([
+        const [working, nonWorking, withdrawal, clubs] = await Promise.all([
           contract.matrixLedger(false, member.id, at), contract.matrixLedger(true, member.id, at),
           contract.previewWithdrawal(claimable, at),
-          readWorkingProgress(contract, account, member, at),
-          readNonWorkingProgress(contract, member.id, at),
           readClubEligibility(contract, account, at),
         ]);
         let poolStatus;
-        let mockClaimed;
-        if (chainId === "97") {
-          const token = await testnetToken(contract, provider, at);
-          mockClaimed = await token.claimed(account, at);
-        }
         let poolError;
         if (address) {
           try {
@@ -215,8 +246,8 @@ export function useMembership() {
           }
         }
         if (current) {
-          setData({ mockClaimed, member, count, earned, claimable, team, crown, diamond, development, working, nonWorking, withdrawal, poolStatus, poolError,
-            progress, nonWorkingProgress, clubs,
+          setData({ member, count, earned, claimable, team, crown, diamond, development, working, nonWorking, withdrawal, poolStatus, poolError,
+            clubs,
           });
           setError("");
         }
@@ -228,9 +259,13 @@ export function useMembership() {
         }
       }
     }
-    load();
-    const refresh = window.setInterval(load, 15000);
-    return () => { current = false; window.clearInterval(refresh); };
+    let refresh;
+    async function poll() {
+      await load();
+      if (current) refresh = window.setTimeout(poll, 15000);
+    }
+    poll();
+    return () => { current = false; window.clearTimeout(refresh); };
   }, [account, revision]);
 
   async function connect() {
@@ -254,7 +289,9 @@ export function useMembership() {
         const token = await testnetToken(contract, signer);
         if (await token.claimed(account)) throw new Error("This wallet already claimed its 25 mock USDT.");
         await (await token.claim()).wait();
+        setFunds(null);
       } else if (action === "join") {
+        if (!canJoin) throw new Error("Check your membership and mock USDT balance before registering.");
         const referrer = sponsor.trim();
         if (!isAddress(referrer) || referrer.toLowerCase() === account.toLowerCase()) {
           throw new Error("Enter an active sponsor wallet address.");
@@ -298,47 +335,68 @@ export function useMembership() {
     }
   }
 
-  return { member, referral, membershipStatus, networkName, account, sponsor, setSponsor, data, error, notice, busy, active, connect, signOut, submit, revision,
+  return { matrices, payment, canJoin, member, referral, membershipStatus, networkName, account, sponsor, setSponsor, data, error, notice, busy, active, connect, signOut, submit, revision,
     configured: Boolean(address), poolsConfigured: Boolean(address) };
 }
 
-export function WorkingProgress({ progress, busy, submit }) {
-  if (!progress?.level) return null;
-  const { level, seats, earned, pending, hasSponsor } = progress;
-  return <div className="reward-lines">
-    <p><span>Working level</span><b>{level}</b></p>
-    <p><span>{level === 1 ? "Level 1 entries · first upgrade at 2" : "Entries at current level"}</span>
-      <b>{seats.toString()}{level > 1 ? ` / ${level + 1}` : ""}</b></p>
-    <p><span>Working income credited</span><b>{amount(earned)}</b></p>
-    {pending.map((upgrade) => {
-      if (upgrade.funding < upgrade.required) {
-        return <p key={upgrade.level}><span>Level {upgrade.level} funding pending</span><b>{amount(upgrade.funding)} / {amount(upgrade.required)}</b></p>;
-      }
-      if (!hasSponsor) return <p key={upgrade.level}>Level {upgrade.level} entry held. The root has no upline.</p>;
-      return <button key={upgrade.level} className="ghost" disabled={busy} onClick={() => submit("working", upgrade.level)}>Process Level {upgrade.level} entry</button>;
-    })}
+function MatrixSeats({ id, level, seats, global = false }) {
+  const capacity = Number(level) + 1;
+  const count = Number(seats);
+  const label = `${global ? "Slot" : "Level"} ${level}`;
+  return <div className={global ? "matrix-seats global" : "matrix-seats"}>
+    <div className="matrix-member">You · Member #{id.toString()}</div>
+    <div className="matrix-count"><strong>{label}</strong><span>{count} / {capacity} places filled</span></div>
+    <ol aria-label={`${label} places under you`} style={{ "--columns": Math.min(capacity, 4) }}>
+      {Array.from({ length: capacity }, (_, i) => <li key={i} className={i < count ? "occupied" : ""}>
+        <small>Seat {i + 1}</small>
+        <strong>{i < count ? "Filled" : "Open"}</strong>
+      </li>)}
+    </ol>
   </div>;
 }
 
+export function WorkingProgress({ progress, busy, submit }) {
+  if (!progress?.level) return <p className="mode-intro">Working placements unavailable. Retrying automatically.</p>;
+  const { id, sponsorId, level, seats, earned, pending, hasSponsor } = progress;
+  return <>
+    <p className="mode-intro">{hasSponsor
+      ? `Your registration filled a Level 1 seat under your sponsor, member #${sponsorId}.`
+      : "You are the root member."} Your own seats fill when entries are placed under you.</p>
+    <MatrixSeats id={id} level={level} seats={seats}/>
+    <div className="reward-lines">
+      {level > 1 && <p><span>Completed levels</span><b>{level === 15 && seats === 16n ? 15 : level - 1}</b></p>}
+      <p><span>Working income credited</span><b>{amount(earned)}</b></p>
+      {pending.map((upgrade) => {
+        if (upgrade.funding < upgrade.required) {
+          return <p key={upgrade.level}><span>Level {upgrade.level} funding pending</span><b>{amount(upgrade.funding)} / {amount(upgrade.required)}</b></p>;
+        }
+        if (!hasSponsor) return <p key={upgrade.level}>Level {upgrade.level} entry held. The root has no upline.</p>;
+        return <button key={upgrade.level} className="ghost" disabled={busy} onClick={() => submit("working", upgrade.level)}>Process Level {upgrade.level} entry</button>;
+      })}
+    </div>
+  </>;
+}
+
 export function NonWorkingProgress({ progress }) {
-  if (!progress) return null;
+  if (!progress?.id) return <p className="mode-intro">Global placements unavailable. Retrying automatically.</p>;
   const { id, slot, completedReserve, current } = progress;
-  return <div className="reward-lines">
-    <p><span>Global Slot 1 queue head</span><b>Member #{slot.queueHead.toString()}</b></p>
-    {id > 0n && <>
-      <p><span>Your Slot 1 places</span><b>{slot.seats.toString()} / 2</b></p>
-      {slot.placedUnder > 0n && <p><span>Your entry was placed under</span><b>Member #{slot.placedUnder.toString()}</b></p>}
+  return <>
+    <p className="mode-intro">{slot.placedUnder
+      ? `Your registration filled a Slot 1 seat under member #${slot.placedUnder}.`
+      : "You are the root member."} The global queue fills seats in order, regardless of sponsor.</p>
+    <MatrixSeats global id={id} level={current?.activeSlot ?? 1n} seats={current?.filled ?? slot.seats}/>
+    <div className="reward-lines">
+      <p><span>Global Slot 1 queue head</span><b>Member #{slot.queueHead.toString()}</b></p>
+      {current?.activeSlot > 1n && <p><span>Completed slots</span><b>{Number(current.activeSlot) - (current.finished ? 0 : 1)}</b></p>}
       <p><span>Your Slot 1 turnover</span><b>{amount(slot.heldTurnover)}</b></p>
       {current ? <>
-        <p><span>Current slot</span><b>{current.activeSlot.toString()}{current.finished ? " · Finished" : ""}</b></p>
-        <p><span>Places in current slot</span><b>{current.filled.toString()} / {(current.activeSlot + 1n).toString()}</b></p>
-        <p><span>Current slot queue head</span><b>{current.head ? `Member #${current.head}` : "—"}</b></p>
+        {current.activeSlot > 1n && !current.finished && <p><span>Current slot queue head</span><b>{current.head ? `Member #${current.head}` : "—"}</b></p>}
         <p><span>Non-Working income credited</span><b>{amount(current.earned)}</b></p>
         {current.blockedFunding > 0n && <p><span>Pending upgrade funding held</span><b>{amount(current.blockedFunding)}</b></p>}
       </> : slot.seats === 2n && <p>Slot 1 complete. This deployment supports Slot 1 placement.</p>}
-    </>}
-    <p><span>Global completed-slot funds held</span><b>{amount(completedReserve)}</b></p>
-  </div>;
+      <p><span>Global completed-slot funds held</span><b>{amount(completedReserve)}</b></p>
+    </div>
+  </>;
 }
 
 export function ClubStatus({ eligibility }) {
@@ -523,7 +581,7 @@ export default function MembershipApp() {
   const [historyBefore, setHistoryBefore] = useState(null);
   const [nextHistoryBefore, setNextHistoryBefore] = useState(null);
   const [historyError, setHistoryError] = useState("");
-  const { member, referral, membershipStatus, account, sponsor, setSponsor, data, error, notice, busy, active, connect, signOut, submit, revision } = useMembership();
+  const { matrices, payment, canJoin, member, referral, membershipStatus, account, sponsor, setSponsor, data, error, notice, busy, active, connect, signOut, submit, revision } = useMembership();
 
   useEffect(() => {
     const navigate = () => setSection(getSection());
@@ -597,17 +655,17 @@ export default function MembershipApp() {
             : !member ? <p>{membershipStatus}</p> : <form onSubmit={(event) => { event.preventDefault(); submit("join"); }}>
               <label htmlFor="membership-sponsor">Sponsor wallet</label>
               <input id="membership-sponsor" value={sponsor} onChange={(event) => setSponsor(event.target.value)} placeholder="0x…" required />
-              <button className="primary" disabled={busy || !data}>Approve & join for $25</button>
+              <button className="primary" disabled={busy || !canJoin}>Approve & join for $25</button>
             </form>}</>;
       case "Working Hybrid Matrix":
         return <><p>Level 1 accepts unlimited direct entries and upgrades after the first two. Higher levels count direct entries and spillovers, and require the level number plus one.</p>
-          <WorkingProgress progress={data?.progress} busy={busy} submit={submit}/>
+          {active && matrices && <WorkingProgress progress={matrices.working} busy={busy} submit={submit}/>}
           <dl><dt>Pending upgrade entries</dt><dd>{data?.working.pendingPlacements.toString() ?? "—"}</dd>
             <dt>Working reserve</dt><dd>{amount(data?.working.reserve)}</dd></dl></>;
       case "Non-Working Matrix": {
         const ledger = data?.nonWorking;
         return <><p>Paid registrations fill the oldest open Slot 1 place globally, regardless of sponsor. Each member completes Slot 1 after two entries.</p>
-          <NonWorkingProgress progress={data?.nonWorkingProgress}/>
+          {active && matrices && <NonWorkingProgress progress={matrices.nonWorking}/>}
           <dl><dt>Your funded allocation</dt><dd>{amount(ledger?.funded)}</dd>
             <dt>Contract reserve</dt><dd>{amount(ledger?.reserve)}</dd></dl></>;
       }
@@ -621,7 +679,7 @@ export default function MembershipApp() {
           <ul>{[10, 5, 2, 2, 1].map((rate, index) => <li key={index}>Level {index + 1} · {rate}%</li>)}</ul></>;
       case "Working Matrix Income":
         return <><p>Completed levels credit 80% to the member and 10% each to their first and second sponsor after retaining the next upgrade amount. The table shows the plan; the ledger shows balances earned.</p>
-          <WorkingProgress progress={data?.progress} busy={busy} submit={submit}/>
+          {active && matrices && <WorkingProgress progress={matrices.working} busy={busy} submit={submit}/>}
           <div className="membership-table"><table><thead><tr>{["Slot", "Team", "ID amount", "Turnover", "Auto upgrade", "Income"].map((label) => <th scope="col" key={label}>{label}</th>)}</tr></thead>
             <tbody>{matrixReference.map((row, index) => <tr key={index}><th scope="row">{index + 1}</th>
               {row.map((value, column) => <td key={column}>{value.toLocaleString()}</td>)}</tr>)}</tbody></table></div></>;
@@ -647,8 +705,8 @@ export default function MembershipApp() {
       case "Assurance Club":
         return <><p>Reach Working Matrix Level 15 or Non-Working Matrix Slot 15 to qualify.</p>
           <dl><dt>Your status</dt><dd><ClubStatus eligibility={data?.clubs?.assuranceClub}/></dd>
-            <dt>Working Matrix level</dt><dd>{data?.progress?.level || "—"}</dd>
-            <dt>Non-Working Matrix slot</dt><dd>{active ? data?.nonWorkingProgress?.current?.activeSlot.toString() ?? "—" : "—"}</dd></dl></>;
+            <dt>Working Matrix level</dt><dd>{matrices?.working?.level || "—"}</dd>
+            <dt>Non-Working Matrix slot</dt><dd>{active ? matrices?.nonWorking?.current?.activeSlot.toString() ?? "—" : "—"}</dd></dl></>;
       case "Crown Diamond Club":
         return <dl><dt>Direct registrations toward the six-member threshold</dt><dd>{data?.team[0].toString() ?? "—"}</dd>
           <dt>Crown membership reserve</dt><dd>{amount(data?.crown)}</dd><dt>Weekly settlement</dt><dd><a href="#weekly-club-payouts">Sunday 11:59 a.m. IST</a></dd></dl>;
@@ -695,7 +753,7 @@ export default function MembershipApp() {
       {!address && <p className="membership-notice">Part A preview. Connect a configured local deployment to register or withdraw.</p>}
       {error && <p className="membership-notice" role="alert">{error}</p>}
       {notice && <p className="membership-notice" role="status">{notice}</p>}
-      <TestnetClaim data={data} busy={busy} submit={submit}/>
+      <TestnetClaim payment={payment} busy={busy} submit={submit}/>
       <section className="membership-panel"><h1>{section}</h1>{renderSection()}</section>
       <PoolUnlockPopup account={account} status={data?.poolStatus}/>
     </div>

@@ -5,7 +5,7 @@ import Landing from "./Landing";
 import MembershipApp from "./MembershipApp";
 import "./styles.css";
 
-// "/" is the landing page, "?view=app" the dashboard, "?view=details" the protocol details.
+// "/" is the landing page, "?view=app" the dashboard, "?view=details" the Digital Future details page.
 // Referral links ("/?ref=0x…") open the dashboard directly so the sponsor is prefilled.
 const params = new URLSearchParams(window.location.search);
 const view = params.get("view");

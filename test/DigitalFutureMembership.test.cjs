@@ -33,6 +33,18 @@ describe("DigitalFutureMembership", function () {
     expect(await membership.crownReserve()).to.equal(dollars("1"));
   });
 
+  it("places the join under the sponsor and global receiver while the new member starts empty", async function () {
+    const { genesis, alice, bob, membership } = await setup();
+    await membership.connect(alice).join(genesis.address);
+    await membership.connect(bob).join(alice.address);
+    expect(await membership.workingSeats(alice.address, 1)).to.equal(1);
+    expect((await membership.nonWorkingSlotOne(3)).placedUnder).to.equal(1);
+    expect((await membership.nonWorkingSlotOne(1)).seats).to.equal(2);
+    expect((await membership.nonWorkingProgress(1)).activeSlot).to.equal(2);
+    expect(await membership.workingSeats(bob.address, 1)).to.equal(0);
+    expect((await membership.nonWorkingProgress(3)).filled).to.equal(0);
+  });
+
   it("records depth separately from directs and logs referral thresholds", async function () {
     const { genesis, alice, bob, carol, membership } = await setup();
     await membership.connect(alice).join(genesis.address);

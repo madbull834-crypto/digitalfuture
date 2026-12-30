@@ -1,6 +1,6 @@
 # Digital Future
 
-The site opens on a landing page at `/`. **Open the app** goes to the dashboard at `?view=app`, and referral links (`/?ref=0x…`) open the dashboard directly. The dashboard uses the original visual design with the combined membership and pool proxy. **Open protocol details** shows the extended ledger, reference tables, and transaction history. The earlier prototype contract in `contracts/DigitalFuture.sol` has a different ABI and distribution rules.
+The site opens on a landing page at `/`. **Open the app** goes to the dashboard at `?view=app`, and referral links (`/?ref=0x…`) open the dashboard directly. The dashboard uses the original visual design with the combined membership and pool proxy. The Digital Future details page at `?view=details` shows the extended ledger, reference tables, and transaction history. The earlier prototype contract in `contracts/DigitalFuture.sol` has a different ABI and distribution rules.
 
 ## Local preview
 

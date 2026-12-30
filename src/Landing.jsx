@@ -64,7 +64,7 @@ export default function Landing() {
         <div className="lp-hero-copy">
           <div className="eyebrow"><span className="live-dot"/> Contract-powered community matrix</div>
           <h1>Your network.<br/><em>Your future.</em></h1>
-          <p>Digital Future is a membership protocol where every payment, placement and reward is handled by a public smart contract. One $25 membership gives you access to seven optional pools.</p>
+          <p>Digital Future is a membership community where every payment, placement and reward is handled by a public smart contract. One $25 membership gives you access to seven optional pools.</p>
           <div className="lp-hero-actions">
             <a className="primary" href={APP_URL}>Open the app <ArrowRight size={18}/></a>
             <a className="text-button" href="#how">See how it works <ArrowUpRight size={16}/></a>

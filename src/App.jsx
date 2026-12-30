@@ -4,12 +4,10 @@ import { formatUnits } from "ethers";
 import {
   ArrowDownToLine, ArrowUpRight, BarChart3, Check, ChevronRight, CircleDollarSign,
   Copy, Crown, ExternalLink, Gem, Grid2X2, LayoutDashboard, Link2, Lock,
-  Menu, Minus, Network, Plus, ShieldCheck, Users, Wallet, X
+  Menu, Network, ShieldCheck, Users, Wallet, X
 } from "lucide-react";
 import { TestnetClaim, useMembership, WorkingProgress, NonWorkingProgress, ClubStatus, PoolMilestoneStatus, PoolLevelStatus, PoolUnlockPopup, PoolWithdrawal } from "./MembershipApp";
 import NetworkCanvas from "./NetworkCanvas";
-
-const levels = [10, 5, 2, 2, 1];
 
 const ticket = [
   { key: "matrix", amount: 10, label: "Working matrix", color: "#4cff6a", text: "Recorded in the working matrix reserve." },
@@ -86,91 +84,6 @@ function TicketDonut() {
   </div>;
 }
 
-function NonWorkingMatrix({ progress }) {
-  const rows = [1, 2];
-  const total = 3;
-  const [filled, setFilled] = useState(1);
-  const [playing, setPlaying] = useState(true);
-  useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { setFilled(total); setPlaying(false); return; }
-    if (!playing) return;
-    const id = setInterval(() => setFilled((n) => {
-      if (n >= total) { setPlaying(false); return n; }
-      return n + 1;
-    }), 650);
-    return () => clearInterval(id);
-  }, [playing]);
-  const replay = () => { setFilled(1); setPlaying(true); };
-  let seat = 0;
-  return <div className="mode-body">
-    <p className="mode-intro">Each paid registration fills the oldest open Slot 1 place in the global queue, regardless of sponsor.</p>
-    <NonWorkingProgress progress={progress}/>
-    <p className="fine-print">Slot 1 placement example</p>
-    <div className="global-matrix" aria-label={`${filled - 1} of 2 places filled in the example`}>
-      {rows.map((count, r) => {
-        const seats = Array.from({ length: count }, () => {
-          seat += 1;
-          const n = seat;
-          const state = n === 1 ? "you" : n <= filled ? "filled" : n === filled + 1 ? "next" : "";
-          return <div key={n} className={`gm-seat ${state}`}>{n === 1 ? "You" : n <= filled ? `#${n}` : n === filled + 1 ? <Plus size={13}/> : ""}</div>;
-        });
-        return <div className={`gm-row r${r}`} key={r}>
-          {seats}
-        </div>;
-      })}
-    </div>
-    <div className="gm-foot">
-      <div className="gm-stat"><b>{filled - 1}</b><span>of {total - 1} global places filled</span></div>
-      <button className="ghost" onClick={replay} disabled={playing}>{playing ? "Filling…" : "Replay"}</button>
-    </div>
-    <div className="matrix-split teal">
-      <div><b>$9</b><span>from every join funds this matrix</span></div>
-      <div><b>0</b><span>referrals needed</span></div>
-      <div><b>2</b><span>entries complete Slot 1</span></div>
-    </div>
-    <p className="unlock-note">Global Slot 1 placement uses 9 USDT entries. Funded upgrades enter the next slot queue. The second 10% is split equally across uplines 2–5, with missing shares held in reserve.</p>
-  </div>;
-}
-
-function UnlockExplorer({ directs, account }) {
-  const [sim, setSim] = useState(directs);
-  useEffect(() => setSim(directs), [directs]);
-  const allOpen = sim >= 3;
-  return <div className="unlock-explorer">
-    <div className="direct-slots">
-      <div className="slot you"><span>You</span><small>{account ? short(account) : "Your wallet"}</small></div>
-      <div className="slot-row">
-        {[0, 1, 2].map((i) => <div key={i} className={i < sim ? "slot filled" : "slot empty"}>
-          {i < sim ? <><Users size={16} /><small>Direct {i + 1}</small></> : <><Plus size={16} /><small>Open seat</small></>}
-        </div>)}
-      </div>
-    </div>
-    <div className="matrix-split">
-      <div><b>80%</b><span>Member share</span></div>
-      <div><b>10%</b><span>First upline</span></div>
-      <div><b>10%</b><span>Second upline</span></div>
-    </div>
-    <p className="split-caption">The split applies to completed-level turnover after the amount for the next upgrade is set aside.</p>
-    <div className="sim-control">
-      <span>Try it: directs</span>
-      <div className="stepper">
-        <button aria-label="Fewer directs" onClick={() => setSim(Math.max(0, sim - 1))} disabled={sim === 0}><Minus size={15} /></button>
-        <b>{sim}</b>
-        <button aria-label="More directs" onClick={() => setSim(Math.min(6, sim + 1))} disabled={sim === 6}><Plus size={15} /></button>
-      </div>
-    </div>
-    <div className="level-chips">
-      {levels.map((rate, i) => {
-        const open = allOpen;
-        return <div key={rate + "-" + i} className={open ? "chip open" : "chip"} style={{ "--d": `${i * 60}ms` }}>
-          <small>Level {i + 1}</small><b>{rate}%</b>{open ? <Check size={13} /> : <Lock size={13} />}
-        </div>;
-      })}
-    </div>
-    <p className="unlock-note">{allOpen ? "Illustrated three-direct threshold reached." : `${3 - sim} more qualifying directs to the illustrated threshold.`} Level payouts await approval.</p>
-  </div>;
-}
-
 const pools = [
   { id: 1, price: 15, reward: 102, color: "lime" },
   { id: 2, price: 25, reward: 159, color: "mint" },
@@ -189,7 +102,7 @@ function Logo() {
 }
 
 function App() {
-  const { member, referral, membershipStatus, networkName, account, sponsor, setSponsor, data, error, notice, busy, active, connect, signOut, submit, configured, poolsConfigured } = useMembership();
+  const { matrices, payment, canJoin, member, referral, membershipStatus, networkName, account, sponsor, setSponsor, data, error, notice, busy, active, connect, signOut, submit, configured, poolsConfigured } = useMembership();
   const [mobileNav, setMobileNav] = useState(false);
   const [toast, setToast] = useState("");
   const highestPool = data?.poolStatus?.highest ?? 0;
@@ -230,14 +143,13 @@ function App() {
     <aside className={mobileNav ? "sidebar open" : "sidebar"}>
       <div className="side-top"><Logo/><button className="icon-button close-nav" aria-label="Close menu" onClick={() => setMobileNav(false)}><X size={20}/></button></div>
       <nav>{nav.map(([Icon, label, anchor], i) => <a className={i === 0 ? "active" : ""} href={`#${anchor}`} key={label} onClick={() => setMobileNav(false)}><Icon size={18}/><span>{label}</span></a>)}</nav>
-      <div className="audit-card"><div className="audit-icon"><ShieldCheck size={20}/></div><b>Protocol details</b><p>Review contract balances, income references and transaction history.</p><a className="text-button" href="?view=details#dashboard">Open protocol details <ArrowUpRight size={14}/></a></div>
       <div className="side-footer"><span className="live-dot"/> {demo ? "Preview mode" : data ? "Contract connected" : "Wallet disconnected or unavailable"}</div>
     </aside>
 
     <main>
       <header>
         <button className="icon-button menu-button" aria-label="Open menu" onClick={() => setMobileNav(true)}><Menu size={21}/></button>
-        <div><p>Decentralized community protocol</p><h1>{greeting()}{account ? `, ${short(account)}` : ""}</h1></div>
+        <div><p>Digital Future</p><h1>{greeting()}{account ? `, ${short(account)}` : ""}</h1></div>
         <div className="header-actions"><span className="network-pill"><span/> {demo ? "Not configured" : networkName}</span>
           {account ? <SignOut account={account} onClick={signOut} disabled={busy}/>
             : <button className="wallet-button" onClick={connect}><Wallet size={17}/>Connect wallet</button>}</div>
@@ -278,7 +190,7 @@ function App() {
             <span className="section-kicker">One-time membership</span>
             <h3>Where your $25 goes</h3>
             <p>Every ticket is split the same way, by the contract, the moment you join. Hover a slice to see its path.</p>
-            <TestnetClaim data={data} busy={busy} submit={submit}/>
+            <TestnetClaim payment={payment} busy={busy} submit={submit}/>
             {active ? <>
               <div className="member-invite">
                 <strong>Your referral link</strong>
@@ -290,7 +202,7 @@ function App() {
               account && !member ? <p role="status">{membershipStatus}</p> :
               <form className="join-form" onSubmit={(event) => { event.preventDefault(); if (account) submit("join"); else connect(); }}>
                 <label>Sponsor address<input value={sponsor} onChange={(e) => setSponsor(e.target.value)} placeholder="0x…" spellCheck="false" required={Boolean(account)}/></label>
-                <button className="primary" disabled={busy || (Boolean(account) && !data)}>{!account ? "Connect wallet" : busy ? "Please confirm…" : "Approve & join"}</button>
+                <button className="primary" disabled={busy || (Boolean(account) && !canJoin)}>{!account ? "Connect wallet" : busy ? "Please confirm…" : "Approve & join"}</button>
               </form>}
           </div>
           <TicketDonut/>
@@ -304,14 +216,17 @@ function App() {
             </div>
             <div className="mode-switch" role="tablist" aria-label="Matrix type">
               <button role="tab" aria-selected={incomeMode === "working"} className={incomeMode === "working" ? "on" : ""} onClick={() => setIncomeMode("working")}><Users size={16}/> Working matrix<small>Grows with your referrals</small></button>
-              <button role="tab" aria-selected={incomeMode === "non-working"} className={incomeMode === "non-working" ? "on" : ""} onClick={() => setIncomeMode("non-working")}><Network size={16}/> Non-working matrix<small>Separate community reserve</small></button>
+              <button role="tab" aria-selected={incomeMode === "non-working"} className={incomeMode === "non-working" ? "on" : ""} onClick={() => setIncomeMode("non-working")}><Network size={16}/> Non-working matrix<small>Global placement queue</small></button>
               <i className={incomeMode === "working" ? "" : "right"} aria-hidden="true"/>
             </div>
-            {incomeMode === "working" ? <div className="mode-body" key="working">
-              <div className="referral-box"><Link2 size={17}/><span role="status">{referral || membershipStatus}</span></div>
-              <WorkingProgress progress={data?.progress} busy={busy} submit={submit}/>
-              <UnlockExplorer directs={directs} account={account}/>
-            </div> : <NonWorkingMatrix key="non-working" progress={data?.nonWorkingProgress}/>}
+            <div className="mode-body" key={incomeMode}>
+              {incomeMode === "working" && <div className="referral-box"><Link2 size={17}/><span role="status">{referral || membershipStatus}</span></div>}
+              {!active ? <p className="mode-intro">{member ? "Join to see your placement in both matrices." : membershipStatus}</p>
+                : !matrices ? <p className="mode-intro" role="status">{error || "Loading your placements…"}</p>
+                : incomeMode === "working"
+                  ? <WorkingProgress progress={matrices.working} busy={busy} submit={submit}/>
+                  : <NonWorkingProgress progress={matrices.nonWorking}/>}
+            </div>
           </section>
 
           <section className="panel rewards-panel reveal spot" id="rewards">
@@ -326,7 +241,7 @@ function App() {
           <div className="section-title"><div><span className="section-kicker">Transparent by design</span><h3>How it works</h3></div><p>Every membership follows the same public, deterministic distribution.</p></div>
           <ol className="flow">
             <li className="spot"><span className="step">01</span><div className="mini-icon"><Users/></div><h4>Invite & connect</h4><p>Share your link and grow without a referral cap.</p></li>
-            <li className="spot"><span className="step">02</span><div className="mini-icon"><Grid2X2/></div><h4>Working Matrix placement</h4><p>Direct entries and spillover fill levels. The Non-Working Matrix uses a separate reserve.</p></li>
+            <li className="spot"><span className="step">02</span><div className="mini-icon"><Grid2X2/></div><h4>Working Matrix placement</h4><p>Direct entries and spillover fill levels. The Non-Working Matrix fills in registration order.</p></li>
             <li className="spot"><span className="step">03</span><div className="mini-icon"><CircleDollarSign/></div><h4>Earn transparently</h4><p>Rewards accrue on-chain and stay available until claimed.</p></li>
           </ol>
         </section>
