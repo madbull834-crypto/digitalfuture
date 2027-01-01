@@ -5,16 +5,33 @@
   color: #eef5ef;
   background: #050806;
   font-synthesis: none;
+  /* One design system for every screen: landing, dashboard, rewards, clubs, matrices and details. */
   --green: #4cff6a;
+  --green-soft: rgba(76, 255, 106, .1);
+  --green-line: rgba(76, 255, 106, .28);
+  --mint: #20cfb1;
+  --cyan: #3cdcef;
+  --blue: #52a7ff;
+  --violet: #b48bff;
+  --pink: #f081c9;
+  --gold: #ffc34c;
+  --danger: #ff9b85;
   --ink: #050806;
+  --text: #eef5ef;
+  --text-2: #c3cec6;
   --muted: #8b978f;
   --dim: #6b766e;
   --panel: #0b110d;
   --panel-2: #0e1511;
+  --inset: #070b08;
   --line: rgba(255, 255, 255, .08);
   --line-2: rgba(255, 255, 255, .14);
   --radius: 18px;
+  --radius-sm: 12px;
+  --display: 'Space Grotesk', sans-serif;
+  --mono: ui-monospace, Menlo, monospace;
   --ease: cubic-bezier(.2, .7, .2, 1);
+  --tabbar: 0px;
 }
 
 * { box-sizing: border-box }
@@ -89,7 +106,7 @@ header h1 { font-family: 'Space Grotesk'; font-size: 20px; margin: 0; letter-spa
 .wallet-button { background: #eef9ef; color: #071009; border: 0; padding: 0 16px; transition: .2s var(--ease) }
 .wallet-button:hover { background: #fff; transform: translateY(-1px) }
 .icon-button { padding: 0; width: 40px; justify-content: center }
-.menu-button, .close-nav { display: none }
+.menu-button, .close-nav, .header-logo, .mobile-tabs { display: none }
 .content { width: min(1180px, 91.6%); margin: 0 auto }
 
 /* ---------- Hero ---------- */
@@ -193,7 +210,6 @@ header h1 { font-family: 'Space Grotesk'; font-size: 20px; margin: 0; letter-spa
 .ticket-list p { margin: 3px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--muted) }
 .ticket-list strong { font: 700 16px 'Space Grotesk' }
 
-.two-col { display: grid; grid-template-columns: 1.55fr 1fr; gap: 20px; margin: 0 0 40px }
 .ghost {
   height: 38px; padding: 0 13px; background: rgba(255, 255, 255, .03); border: 1px solid var(--line); border-radius: 10px;
   color: #c0cbc3; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 7px; cursor: pointer; transition: .2s; flex: 0 0 auto;
@@ -247,6 +263,7 @@ header h1 { font-family: 'Space Grotesk'; font-size: 20px; margin: 0; letter-spa
 .flow p { font-size: 14px; color: var(--muted); line-height: 1.6; margin: 0 }
 
 /* ---------- Pool journey ---------- */
+.pools-section > .primary, .pools-section > .wallet-button { margin: 0 0 20px }
 .pools-section .pool-level-status { color: var(--muted); line-height: 1.6; margin: 0 0 24px }
 .pools-section .pool-level-status strong { color: var(--green) }
 .journey { position: relative }
@@ -284,7 +301,7 @@ header h1 { font-family: 'Space Grotesk'; font-size: 20px; margin: 0; letter-spa
 .fine-print { margin: 18px 0 0; font-size: 12px; color: var(--dim) }
 
 /* ---------- Trust + footer ---------- */
-.trust-strip { margin: 10px 0 56px; padding: 26px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px }
+.trust-strip { margin: 10px 0 56px; padding: 26px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 24px }
 .trust-strip > div { display: flex; gap: 14px; align-items: flex-start }
 .trust-strip svg { color: var(--green); width: 22px; flex: 0 0 auto; margin-top: 1px }
 .trust-strip p { margin: 0 }
@@ -311,7 +328,6 @@ footer p, footer > span { font-size: 13px; color: var(--dim) }
   .hero { grid-template-columns: 1fr; padding-top: 50px }
   .hero-visual { height: 440px }
   .stat-grid { grid-template-columns: repeat(2, 1fr) }
-  .two-col { grid-template-columns: 1fr }
   .pool-grid { grid-template-columns: repeat(3, 1fr) }
 }
 @media (max-width: 780px) {
@@ -321,7 +337,7 @@ footer p, footer > span { font-size: 13px; color: var(--dim) }
   .scrim { display: block; position: fixed; z-index: 15; inset: 0; background: rgba(0, 0, 0, .6); backdrop-filter: blur(4px) }
   main { width: 100%; margin: 0 }
   header { padding: 0 4%; height: 68px }
-  header > div:nth-child(2) { display: none }
+  .header-greeting { display: none }
   .network-pill { display: none }
   .content { width: 92% }
   .hero-copy { text-align: center }
@@ -356,31 +372,143 @@ footer p, footer > span { font-size: 13px; color: var(--dim) }
 }
 
 /* ---------- Working / non-working switch ---------- */
-.mode-switch { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-top: 18px; border: 1px solid var(--line); border-radius: 14px; background: #070b08 }
-.mode-switch button {
-  position: relative; z-index: 1; border: 0; background: none; cursor: pointer; border-radius: 10px; padding: 10px 12px;
-  display: grid; grid-template-columns: auto 1fr; column-gap: 9px; align-items: center; text-align: left;
-  font-size: 14px; font-weight: 700; color: var(--muted); transition: color .25s;
-}
-.mode-switch button svg { grid-row: 1 / 3 }
-.mode-switch button small { font-size: 12px; font-weight: 500; color: var(--dim) }
-.mode-switch button.on { color: #f2fbf3 }
-.mode-switch button.on svg { color: var(--green) }
-.mode-switch > i {
-  position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 6px); border-radius: 10px;
-  background: rgba(76, 255, 106, .1); border: 1px solid rgba(76, 255, 106, .25); transition: transform .35s var(--ease);
-}
-.mode-switch > i.right { transform: translateX(calc(100% + 4px)) }
-.mode-body { animation: rise .4s var(--ease) }
 .mode-intro { margin: 18px 0 0; font-size: 14px; line-height: 1.6; color: var(--muted) }
 .mode-intro b { color: #e6efe8 }
 
 .ghost:disabled { opacity: .5; cursor: default }
-@media (max-width: 480px) {
-  .mode-switch button small { display: none }
-}
+
 
 .mock-funds { margin: 16px 0; padding: 14px; background: #0b150e; border: 1px solid var(--line); border-radius: 12px }
 .mock-funds p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--muted) }
 .mock-funds strong { color: var(--green) }
 .mock-funds button { margin-top: 10px }
+
+.pool-card > .pool-state { margin: auto 0 0; color: var(--muted); font-weight: 600 }
+.pool-card.active > .pool-state { color: var(--green) }
+
+.rewards-panel { margin-bottom: 36px }
+.team-view { padding: 18px 0 40px }
+.team-view > .section-head { margin-bottom: 20px; align-items: center; flex-wrap: wrap }
+.team-view > .section-head h3 { font-size: 30px; margin-bottom: 0 }
+.team-view .panel h3 { font: 600 22px 'Space Grotesk', sans-serif; margin: 8px 0 0 }
+.team-view .mode-intro { margin-top: 10px }
+.team-view .mode-intro a { color: var(--green) }
+.team-message, .team-tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin: 18px 0; font-size: 14px; color: var(--muted) }
+.team-message { padding: 14px 18px; border-radius: 14px; border: 1px solid var(--line); background: #0b150e }
+.team-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 24px 0 }
+.team-stats div { background: #080e0b; border: 1px solid var(--line); border-radius: 14px; padding: 16px; color: var(--muted); font-size: 13px }
+.team-stats strong { display: block; margin-top: 6px; font: 600 28px 'Space Grotesk',sans-serif; color: var(--green) }
+.team-tools label, .team-tools select { display: flex; align-items: center; gap: 8px; padding: 0 12px; height: 42px; background: #080e0b; border: 1px solid var(--line-2); border-radius: 10px; color: #d9e4dd; font: inherit }
+.team-tools label { width: min(100%, 380px) }
+.team-tools input { min-width: 0; flex: 1; font: inherit; color: inherit; background: none; border: 0; outline: none }
+.team-tools label:focus-within { border-color: var(--green) }
+.team-list { overflow-x: auto }
+.team-list table { width: 100%; border-collapse: collapse; font-size: 14px; white-space: nowrap; text-align: left }
+.team-list td, .team-list th { border-bottom: 1px solid var(--line); padding: 16px 12px }
+.team-list th { color: var(--muted); font-size: 12px }
+.team-list td:first-child { color: var(--green); font-weight: 700 }
+.team-list code { font-size: 13px; color: #c4d4ca; user-select: all }
+@media (max-width: 720px) {
+  .team-stats { display: grid; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .team-tools select { width: 100% }
+  .team-list thead { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden }
+  .team-list tr { display: grid; grid-template-columns: 1fr 1fr; padding: 12px 0; border-top: 1px solid var(--line) }
+  .team-list td { padding: 5px 0; border: none }
+  .team-list td:nth-child(2), .team-list td:last-child { text-align: right }
+  .team-list td:nth-child(2)::before { content: "Level " }
+  .team-list td:nth-child(3)::before { content: "Sponsor "; color: var(--muted) }
+  .team-list td:nth-child(4) { order: 1; grid-column: 1 / -1; white-space: normal; overflow-wrap: anywhere }
+}
+
+/* ---------- Shared summary tiles and cards (rewards, clubs) ---------- */
+.db-summary { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 14px }
+.db-summary > div {
+  display: grid; gap: 6px; align-content: start; min-width: 0; overflow-wrap: anywhere; padding: 22px;
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel);
+}
+.db-summary > div.featured { border-color: var(--green-line); background: radial-gradient(320px 200px at 100% 0, rgba(76, 255, 106, .1), transparent 70%), var(--panel) }
+.db-summary small { color: var(--muted); font-size: 13px; font-weight: 600 }
+.db-summary b { font: 700 28px var(--display); letter-spacing: -.02em; font-variant-numeric: tabular-nums }
+.db-summary b em { color: var(--muted); font-size: 13px; font-style: normal; font-weight: 600; letter-spacing: 0 }
+.db-summary span { color: var(--dim); font-size: 12.5px; line-height: 1.5 }
+.db-sum-icon { display: grid; place-items: center; width: 38px; height: 38px; margin-bottom: 8px; border-radius: 11px; color: var(--green); background: var(--green-soft) }
+.db-summary > div.featured .db-sum-icon { color: #061008; background: var(--green) }
+.db-summary .ghost { margin-top: 10px; justify-content: center }
+
+.db-card { border-radius: var(--radius); padding: clamp(18px, 2.2vw, 28px); border: 1px solid var(--line); background: var(--panel); min-width: 0 }
+.db-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px }
+
+@media (max-width: 1180px) {
+  .db-summary { gap: 10px }
+  .db-summary > div { padding: 18px }
+  .db-summary b { font-size: 24px }
+}
+@media (max-width: 820px) {
+  .db-summary, .db-two { grid-template-columns: minmax(0, 1fr) }
+}
+@media (max-width: 480px) {
+  /* Compact summary tiles: icon on the left, value on the right, like a wallet app. */
+  .db-summary > div:not(.featured) { grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; row-gap: 2px }
+  .db-summary > div:not(.featured) > .db-sum-icon { grid-row: span 2; margin: 0 }
+  .db-summary > div:not(.featured) > :not(.db-sum-icon) { grid-column: 2 }
+  .db-summary > div:not(.featured) > .ghost { grid-column: 1 / -1 }
+}
+
+/* ---------- Mobile app shell ---------- */
+@media (max-width: 780px) {
+  :root { --tabbar: calc(64px + env(safe-area-inset-bottom)) }
+  .app-shell { padding-bottom: var(--tabbar) }
+  header { gap: 10px; padding: 0 4% ; padding-top: env(safe-area-inset-top); height: calc(64px + env(safe-area-inset-top)) }
+  .header-logo { display: flex; flex: 1; min-width: 0 }
+  .header-logo .logo b, .header-logo .logo strong { font-size: 16px }
+  .header-logo .logo-mark { width: 30px; height: 30px }
+  .header-actions .wallet-button { height: 38px; font-size: 13px }
+  .sidebar { padding-top: calc(24px + env(safe-area-inset-top)) }
+
+  .mobile-tabs.mobile-tabs {
+    position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; margin: 0;
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 0;
+    height: var(--tabbar); padding: 6px 6px env(safe-area-inset-bottom);
+    background: rgba(7, 11, 8, .92); border-top: 1px solid var(--line); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  }
+  .mobile-tabs.mobile-tabs a {
+    position: relative; height: 52px; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+    border: 0; border-radius: 12px; background: none; color: var(--dim); font-size: 11px; font-weight: 700;
+  }
+  .mobile-tabs.mobile-tabs a.active { color: var(--text); background: none }
+  .mobile-tabs a.active svg { color: var(--green) }
+  .mobile-tabs a.active::before { content: ""; position: absolute; top: -7px; width: 28px; height: 3px; border-radius: 0 0 3px 3px; background: var(--green) }
+  .mobile-tabs a:active { background: rgba(255, 255, 255, .04) }
+  .toast { bottom: calc(var(--tabbar) + 12px) }
+  /* The header already offers Connect wallet on phones. */
+  .rewards-view > .section-head > .wallet-button, .clubs-view > .section-head > .wallet-button, .pools-section > .wallet-button { display: none }
+  .pools-section > .primary { width: 100%; margin: 0 0 18px }
+  footer { padding-bottom: 28px }
+
+  /* Bigger touch targets and no iOS zoom on input focus. */
+  input, select, textarea { font-size: 16px !important }
+  .ghost { min-height: 42px }
+  .team-view > .section-head h3, .section-title h3 { font-size: 26px }
+  .hero { min-height: 0; padding: 32px 0 24px }
+  .hero-visual { height: 320px }
+  .model-section, .pools-section { padding: 36px 0 }
+  .stat-grid { gap: 10px; margin: 24px 0 }
+  .stat-grid article { padding: 16px; gap: 12px }
+  .stat-grid strong { font-size: 21px }
+}
+@media (max-width: 480px) {
+  .hero h2 { font-size: 46px }
+  .hero-actions .primary { width: 100%; max-width: 320px }
+  .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .stat-grid article { flex-direction: column; align-items: flex-start }
+  .stat-icon { width: 38px; height: 38px; border-radius: 11px }
+  .pool-grid { gap: 8px }
+  .pool-card { padding: 14px }
+  .pool-card > strong { font-size: 21px }
+  .trust-strip { padding: 20px; margin-bottom: 32px }
+  .team-stats strong { font-size: 24px }
+}
+@media (max-width: 360px) {
+  .stat-grid { grid-template-columns: 1fr }
+  .header-logo .logo > div:last-child { display: none }
+}

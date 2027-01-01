@@ -1,0 +1,85 @@
+/* Weekly clubs. Built on the shared tokens in styles.css; summary tiles come from rewards.css. */
+.clubs-view { padding: 24px 0 44px; overflow-wrap: anywhere }
+.clubs-view .section-head { align-items: center; flex-wrap: wrap; margin-bottom: 18px }
+.clubs-view > p, .club-panel > p { font-size: 13.5px; line-height: 1.6; color: var(--muted); margin: 14px 0 }
+.clubs-view [role=alert] { color: var(--danger) }
+.clubs-view button.text-button { background: none; border: 0; padding: 0; cursor: pointer }
+
+.club-panel { margin-top: 20px; border: 1px solid var(--line); background: var(--panel); border-radius: var(--radius); padding: clamp(18px, 2.2vw, 28px) }
+.club-panel .section-head { margin-bottom: 4px }
+.clubs-view .club-tag { display: inline-flex; align-items: center; height: 30px; padding: 0 12px; border-radius: 999px; font-size: 12px; font-weight: 700; color: var(--text-2); background: rgba(255, 255, 255, .04); border: 1px solid var(--line) }
+
+/* Diamond tiers */
+.clubs-view .club-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-top: 18px }
+.clubs-view .club-tier { position: relative; display: grid; gap: 6px; align-content: start; min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--inset); transition: transform .2s var(--ease), border-color .2s }
+.clubs-view .club-tier:hover { border-color: var(--line-2) }
+.clubs-view .club-tier.current { border-color: var(--green-line); background: linear-gradient(160deg, rgba(76, 255, 106, .09), var(--inset) 65%) }
+.clubs-view .club-tier-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 32px }
+.clubs-view .club-tier-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: rgba(255, 255, 255, .05); color: var(--muted) }
+.clubs-view .club-tier.current .club-tier-icon { background: var(--green); color: #061008 }
+.clubs-view .club-tier-head em { font-size: 11px; font-style: normal; font-weight: 700; color: var(--dim); text-align: right }
+.clubs-view .club-tier.current .club-tier-head em { padding: 4px 8px; border-radius: 999px; color: var(--green); background: var(--green-soft) }
+.clubs-view .club-tier > b { font: 600 16px var(--display); margin-top: 6px }
+.clubs-view .club-tier > small { color: var(--muted); font-size: 12.5px; line-height: 1.45; min-height: 36px }
+.clubs-view .club-tier ul { display: grid; gap: 6px; margin: 6px 0 0; padding: 10px 0 0; border-top: 1px solid var(--line); list-style: none }
+.clubs-view .club-tier li { display: flex; justify-content: space-between; gap: 6px; font-size: 12.5px }
+.clubs-view .club-tier li span { color: var(--muted) }
+.clubs-view .club-fund { display: grid; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line-2) }
+.clubs-view .club-fund > div { display: grid; gap: 2px }
+.clubs-view .club-fund small { color: var(--dim); font-size: 12px }
+.clubs-view .club-fund b { font: 600 15px var(--display) }
+.clubs-view .club-fund b em, .clubs-view .ss-stats em { font-size: 11px; font-style: normal; color: var(--muted) }
+
+/* Crown Diamond */
+.clubs-view .superstar-club {
+  position: relative; overflow: hidden; margin-top: 14px; padding: 24px; border-radius: 16px;
+  border: 1px solid rgba(255, 195, 76, .3);
+  background: radial-gradient(420px 220px at 0 0, rgba(255, 195, 76, .14), transparent 70%), var(--inset);
+}
+.clubs-view .superstar-club.leading { border-color: rgba(255, 195, 76, .6); box-shadow: 0 0 0 3px rgba(255, 195, 76, .1) }
+.clubs-view .ss-main { display: flex; align-items: center; gap: 18px }
+.clubs-view .ss-trophy { display: grid; place-items: center; flex: none; width: 58px; height: 58px; border-radius: 16px; background: var(--gold); color: #1a1205 }
+.clubs-view .ss-main small { color: var(--gold); font-size: 12px; font-weight: 700 }
+.clubs-view .ss-main h4 { margin: 4px 0 0; font: 700 26px var(--display); letter-spacing: -.02em }
+.clubs-view .ss-main p { margin: 6px 0 0; max-width: 520px; color: var(--muted); font-size: 13.5px; line-height: 1.5 }
+.clubs-view .ss-badge { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; background: rgba(255, 195, 76, .12); color: var(--gold); font-size: 12px; font-style: normal; font-weight: 700; white-space: nowrap }
+.clubs-view .superstar-club.leading .ss-badge { background: var(--gold); color: #1a1205 }
+.clubs-view .ss-stats { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1.2fr; gap: 10px; margin-top: 20px }
+.clubs-view .ss-stats > div { min-width: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: rgba(0, 0, 0, .25) }
+.clubs-view .ss-stats small { display: block; color: var(--muted); font-size: 12px }
+.clubs-view .ss-stats b { display: block; margin-top: 4px; font: 700 20px var(--display) }
+.clubs-view .ss-prize { border-color: rgba(255, 195, 76, .3) !important }
+.clubs-view .ss-prize b { color: var(--gold) }
+.clubs-view .ss-progress { margin-top: 16px }
+.clubs-view .ss-bar { display: block; height: 6px; overflow: hidden; border-radius: 999px; background: rgba(255, 255, 255, .07) }
+.clubs-view .ss-bar i { display: block; height: 100%; border-radius: inherit; background: var(--gold); transition: width .5s var(--ease) }
+
+/* Weekly payouts */
+#club-payouts { scroll-margin-top: 96px }
+#club-payouts form { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; font-size: 14px; color: var(--muted) }
+#club-payouts input { height: 44px; background: var(--inset); color: var(--text); border: 1px solid var(--line-2); padding: 0 12px; border-radius: 10px; color-scheme: dark }
+#club-payouts .membership-table { font-size: 13px }
+#club-payouts .reward-lines .ghost { display: inline-flex; margin: 5px 10px 5px 0 }
+#club-payouts .reward-lines p { gap: 12px }
+#club-payouts .reward-lines b { text-align: right }
+
+@media (max-width: 1300px) {
+  .clubs-view .club-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+  .clubs-view .ss-stats { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+}
+@media (max-width: 840px) {
+  .clubs-view .club-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .clubs-view .ss-main { flex-wrap: wrap }
+  .clubs-view .ss-badge { margin: 0 }
+}
+@media (max-width: 540px) {
+  .clubs-view .club-grid { grid-template-columns: 1fr }
+  .clubs-view .club-tier > small { min-height: 0 }
+  .clubs-view .club-fund { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .clubs-view .superstar-club { padding: 18px }
+  .clubs-view .ss-main { gap: 14px }
+  .clubs-view .ss-trophy { width: 48px; height: 48px; border-radius: 14px }
+  .clubs-view .ss-main h4 { font-size: 22px }
+  .clubs-view .ss-stats b { font-size: 17px }
+  #club-payouts form > * { width: 100% }
+}

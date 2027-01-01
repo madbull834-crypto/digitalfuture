@@ -113,8 +113,7 @@ abstract contract DigitalFutureMembership is Initializable, WorkingMatrix, NonWo
         crownReserve += CROWN_ALLOCATION;
         crownInflow.add(CROWN_ALLOCATION);
         directEarned[sponsor] += DIRECT_REWARD;
-        claimable[sponsor] += DIRECT_REWARD;
-        directLiability += DIRECT_REWARD;
+        _payMembershipIncome(sponsor, DIRECT_REWARD);
         emit MembershipAllocated(id, WORKING_ALLOCATION, NON_WORKING_ALLOCATION, DIRECT_REWARD, CROWN_ALLOCATION);
         emit DirectCredited(sponsor, msg.sender, DIRECT_REWARD);
 
@@ -238,10 +237,13 @@ abstract contract DigitalFutureMembership is Initializable, WorkingMatrix, NonWo
         return Math.mulDiv(gross, CLUB_BPS, 10_000);
     }
 
+    function processWorkingUpgrade(address entrant, uint8 level) external nonReentrant {
+        _processWorkingUpgrade(entrant, level);
+    }
+
     function withdraw() external nonReentrant {
         uint256 gross = claimable[msg.sender];
         if (gross == 0) revert NothingToWithdraw();
-        (uint256 net, uint256 diamond, uint256 development) = previewWithdrawal(gross);
         claimable[msg.sender] = 0;
         uint256 workingShare = workingClaimable[msg.sender];
         uint256 nonWorkingShare = nonWorkingClaimable[msg.sender];
@@ -250,13 +252,19 @@ abstract contract DigitalFutureMembership is Initializable, WorkingMatrix, NonWo
         workingLiability -= workingShare;
         nonWorkingLiability -= nonWorkingShare;
         directLiability -= gross - workingShare - nonWorkingShare;
+        _payMembershipIncome(msg.sender, gross);
+    }
+
+    // New direct and Working rewards bypass the legacy claimable ledger.
+    function _payMembershipIncome(address receiver, uint256 gross) internal override {
+        (uint256 net, uint256 diamond, uint256 development) = previewWithdrawal(gross);
         diamondReserve += diamond;
         diamondInflow.add(diamond);
         eachClubInflow.add(withdrawalClubShare(gross));
         developmentReserve += development;
         totalNetWithdrawn += net;
-        _sendExact(msg.sender, net);
-        emit Withdrawn(msg.sender, gross, net, diamond, development);
+        _sendExact(receiver, net);
+        emit Withdrawn(receiver, gross, net, diamond, development);
     }
 
     function _sendExact(address to, uint256 amount) internal {
@@ -276,12 +284,6 @@ abstract contract DigitalFutureMembership is Initializable, WorkingMatrix, NonWo
 
     function _workingSponsor(address member) internal view override returns (address) {
         return members[member].sponsor;
-    }
-
-    function _creditWorkingReward(address receiver, uint256 amount) internal override {
-        workingLiability += amount;
-        workingClaimable[receiver] += amount;
-        claimable[receiver] += amount;
     }
 
     function _nonWorkingSponsorId(uint256 memberId) internal view override returns (uint256) {

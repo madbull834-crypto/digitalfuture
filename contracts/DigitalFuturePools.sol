@@ -54,7 +54,7 @@ abstract contract DigitalFuturePools is DigitalFutureMembership {
     error MembershipRequired();
     error InvalidPool();
     error PoolAlreadyJoined();
-    error PreviousPoolRequired();
+    error AutomaticUpgradeOnly();
 
     function root() public view returns (address) {
         return memberWallet[1];
@@ -110,9 +110,8 @@ abstract contract DigitalFuturePools is DigitalFutureMembership {
         if (memberId == 0) revert MembershipRequired();
 
         uint256 price = poolPrice(poolId);
-        uint8 highest = highestPool[msg.sender];
-        if (poolId <= highest) revert PoolAlreadyJoined();
-        if (poolId != highest + 1) revert PreviousPoolRequired();
+        if (poolId != 1) revert AutomaticUpgradeOnly();
+        if (highestPool[msg.sender] != 0) revert PoolAlreadyJoined();
 
         uint256 balanceBefore = paymentToken.balanceOf(address(this));
         paymentToken.safeTransferFrom(msg.sender, address(this), price);
@@ -173,7 +172,7 @@ abstract contract DigitalFuturePools is DigitalFutureMembership {
         emit PoolIncomeWithdrawn(msg.sender, gross, net, diamond, development);
     }
 
-    function _activate(address member, uint8 poolId, uint256 price) private {
+    function _activate(address member, uint8 poolId, uint256 price) internal {
         highestPool[member] = poolId;
         activatedAt[member][poolId] = block.timestamp;
         poolReserve[poolId] += price;
@@ -262,7 +261,7 @@ abstract contract DigitalFuturePools is DigitalFutureMembership {
         poolLiability += amount;
     }
 
-    function _processUpgrade(uint8 poolId) private {
+    function _processUpgrade(uint8 poolId) internal {
         uint256 cursor = upgradeCursor[poolId];
         if (cursor == upgradeQueue[poolId].length) return;
         address member = upgradeQueue[poolId][cursor];

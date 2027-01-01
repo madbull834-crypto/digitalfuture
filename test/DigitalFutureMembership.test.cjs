@@ -26,10 +26,10 @@ describe("DigitalFutureMembership", function () {
       .withArgs(2, dollars("10"), dollars("9"), dollars("5"), dollars("1"));
     await expect(membership.connect(alice).join(genesis.address)).to.be.revertedWithCustomError(membership, "AlreadyRegistered");
     expect(await membership.memberWallet(2)).to.equal(alice.address);
-    expect(await membership.matrixLedger(false, 2)).to.deep.equal([dollars("10"), 0n, dollars("10")]);
+    expect(await membership.matrixLedger(false, 2)).to.deep.equal([dollars("10"), 0n, dollars("2")]);
     expect(await membership.matrixLedger(true, 2)).to.deep.equal([dollars("9"), 0n, dollars("9")]);
-    expect(await token.balanceOf(target)).to.equal(dollars("25"));
-    expect(await membership.directLiability()).to.equal(dollars("5"));
+    expect(await token.balanceOf(target)).to.equal(dollars("14.6"));
+    expect(await membership.directLiability()).to.equal(0n);
     expect(await membership.crownReserve()).to.equal(dollars("1"));
   });
 
@@ -95,8 +95,8 @@ describe("DigitalFutureMembership", function () {
     expect(after.eligibility).to.equal(0);
     expect(after.counts[4]).to.equal(1);
     expect(after.crown).to.equal(dollars("1"));
-    expect(after.diamond).to.equal(dollars("1.83"));
-    expect(after.perWithdrawalClub).to.equal(dollars("0.366"));
+    expect(after.diamond).to.equal(dollars("3.18"));
+    expect(after.perWithdrawalClub).to.equal(dollars("0.636"));
     await expect(membership.clubPeriod(alice.address, close, close)).to.be.revertedWithCustomError(membership, "InvalidClubWindow");
   });
 
@@ -107,7 +107,7 @@ describe("DigitalFutureMembership", function () {
     await expect(membership.settleClubWeek()).to.be.revertedWithCustomError(membership, "ClubWeekStillOpen");
     await membership.connect(alice).join(genesis.address);
     await membership.connect(bob).join(genesis.address);
-    const gross = await membership.claimable(genesis.address);
+    const gross = dollars("25.2"); // 18 automatic + 7.2 manual
     await membership.withdraw();
     await time.increaseTo(close);
     await membership.settleClubWeek();
@@ -130,7 +130,7 @@ describe("DigitalFutureMembership", function () {
     await time.increaseTo(followingClose);
     await membership.settleClubWeek();
     const payout = await membership.previewClubPayout(genesis.address, followingClose);
-    expect(payout.diamond).to.equal(gross * 300n / 10000n);
+    expect(payout.diamond).to.equal((gross + dollars("52")) * 300n / 10000n);
     expect(payout.crown).to.equal(dollars("6"));
     const before = await token.balanceOf(genesis.address);
     await membership.claimClubPayout(followingClose);
@@ -139,18 +139,79 @@ describe("DigitalFutureMembership", function () {
 
   it("settles the exact 80/15/5 split without duplicate withdrawals", async function () {
     const { genesis, alice, membership, token, target } = await setup();
-    await membership.connect(alice).join(genesis.address);
-    await expect(membership.withdraw()).to.emit(membership, "Withdrawn")
+    const join = await membership.connect(alice).join(genesis.address);
+    await expect(join).to.emit(membership, "Withdrawn")
+      .withArgs(genesis.address, dollars("8"), dollars("6.4"), dollars("1.2"), dollars("0.4"));
+    await expect(join).to.emit(membership, "Withdrawn")
       .withArgs(genesis.address, dollars("5"), dollars("4"), dollars("0.75"), dollars("0.25"));
-    expect(await token.balanceOf(genesis.address)).to.equal(dollars("4"));
-    expect(await token.balanceOf(target)).to.equal(dollars("21"));
-    expect(await membership.diamondReserve()).to.equal(dollars("0.75"));
-    expect(await membership.developmentReserve()).to.equal(dollars("0.25"));
+    expect(await membership.claimable(genesis.address)).to.equal(0n);
+    expect(await token.balanceOf(genesis.address)).to.equal(dollars("10.4"));
+    expect(await token.balanceOf(target)).to.equal(dollars("14.6"));
+    expect(await membership.diamondReserve()).to.equal(dollars("1.95"));
+    expect(await membership.developmentReserve()).to.equal(dollars("0.65"));
     expect(await membership.directLiability()).to.equal(0n);
     await expect(membership.withdraw()).to.be.revertedWithCustomError(membership, "NothingToWithdraw");
   });
 
-  it("credits exactly 80/10/10 on completion, retains later level-one entries and keeps claims solvent", async function () {
+  it("credits five uplines on every direct except the one-time second referral upgrade", async function () {
+    const { token, membership, target } = await setup();
+    const users = await ethers.getSigners();
+    async function join(index, sponsor) {
+      const user = users[index];
+      await token.mint(user.address, dollars("25"));
+      await token.connect(user).approve(target, dollars("25"));
+      await membership.connect(user).join(sponsor.address);
+    }
+    for (let i = 1; i <= 5; i++) await join(i, users[i - 1]);
+    const sponsor = users[5];
+    const balances = () => Promise.all(users.slice(0, 6).reverse().map(user => membership.workingEarned(user.address)));
+    const before = await balances();
+    const wallets = () => Promise.all(users.slice(0, 6).reverse().map(user => token.balanceOf(user.address)));
+    const initial = await wallets();
+    for (let direct = 1; direct <= 4; direct++) {
+      await join(5 + direct, sponsor);
+      const paid = BigInt(direct === 1 ? 1 : direct - 1);
+      const split = ["8", "1", "0.25", "0.25", "0.25", "0.25"];
+      expect(await balances()).to.deep.equal(before.map((value, i) => value + paid * dollars(split[i])));
+      const net = ["6.4", "0.8", "0.2", "0.2", "0.2", "0.2"];
+      expect(await wallets()).to.deep.equal(initial.map((value, i) =>
+        value + paid * dollars(net[i]) + (i === 0 ? BigInt(direct) * dollars("4") : 0n)));
+      expect(await membership.directEarned(sponsor.address)).to.equal(BigInt(direct) * dollars("5"));
+      expect(await membership.pendingWorkingEntries()).to.equal(direct === 1 ? 0 : 1);
+      expect((await membership.workingUpgrades(sponsor.address, 2)).funding)
+        .to.equal(direct === 1 ? 0n : dollars("10"));
+    }
+  });
+
+  it("leaves old direct and Working balances withdrawable exactly once after automatic payments", async function () {
+    const { genesis, alice, token } = await setup();
+    const fixture = await (await ethers.getContractFactory("MockClubProgress")).deploy(token.target, genesis.address);
+    await token.mint(fixture.target, dollars("13"));
+    await fixture.seedLegacyIncome(genesis.address);
+    await token.connect(alice).approve(fixture.target, dollars("25"));
+    await fixture.connect(alice).join(genesis.address);
+    expect(await token.balanceOf(genesis.address)).to.equal(dollars("10.4"));
+    expect(await fixture.claimable(genesis.address)).to.equal(dollars("13"));
+    await fixture.withdraw();
+    expect(await token.balanceOf(genesis.address)).to.equal(dollars("20.8"));
+    expect(await fixture.workingLiability()).to.equal(0n);
+    expect(await fixture.directLiability()).to.equal(0n);
+    await expect(fixture.withdraw()).to.be.revertedWithCustomError(fixture, "NothingToWithdraw");
+  });
+
+  it("settles an unpaid legacy first seat when the second direct funds Level 2", async function () {
+    const { genesis, alice, token } = await setup();
+    const fixture = await (await ethers.getContractFactory("MockClubProgress")).deploy(token.target, genesis.address);
+    await token.mint(fixture.target, dollars("10"));
+    await fixture.seedLegacyFirstSeat(genesis.address);
+    await token.connect(alice).approve(fixture.target, dollars("25"));
+    await fixture.connect(alice).join(genesis.address);
+    expect(await fixture.workingEarned(genesis.address)).to.equal(dollars("8"));
+    expect(await fixture.workingReserve()).to.equal(dollars("12"));
+    expect((await fixture.workingUpgrades(genesis.address, 2)).funding).to.equal(dollars("10"));
+  });
+
+  it("pays the first and third directs, reserves missing shares and keeps claims solvent", async function () {
     const { genesis, alice, bob, carol, membership, token, target } = await setup();
     const signers = await ethers.getSigners();
     await membership.connect(alice).join(genesis.address);
@@ -163,14 +224,15 @@ describe("DigitalFutureMembership", function () {
     }
     expect(await membership.workingSeats(bob.address, 1)).to.equal(3);
     expect(await membership.workingLevel(bob.address)).to.equal(2);
-    expect(await membership.workingEarned(bob.address)).to.equal(dollars("8"));
-    expect(await membership.workingEarned(alice.address)).to.equal(dollars("1"));
-    expect(await membership.workingEarned(genesis.address)).to.equal(dollars("1"));
-    expect(await membership.excessLevelOneReserve()).to.equal(dollars("10"));
-    expect(await membership.workingLiability()).to.equal(dollars("10"));
-    expect(await membership.claimable(bob.address)).to.equal(dollars("23"));
-    await membership.connect(bob).withdraw();
-    expect(await membership.workingLiability()).to.equal(dollars("2"));
+    expect(await membership.workingEarned(bob.address)).to.equal(dollars("16"));
+    expect(await membership.workingEarned(alice.address)).to.equal(dollars("10"));
+    expect(await membership.workingEarned(genesis.address)).to.equal(dollars("9.5"));
+    expect(await membership.excessLevelOneReserve()).to.equal(0n);
+    expect(await membership.missingUplineReserve()).to.equal(dollars("4.5"));
+    expect(await membership.workingLiability()).to.equal(0n);
+    expect(await membership.claimable(bob.address)).to.equal(0n);
+    expect(await token.balanceOf(bob.address)).to.equal(dollars("24.8"));
+    await expect(membership.connect(bob).withdraw()).to.be.revertedWithCustomError(membership, "NothingToWithdraw");
     const liabilities = await membership.workingReserve() + (await membership.matrixLedger(true, 0)).reserve
       + await membership.directLiability() + await membership.workingLiability() + await membership.nonWorkingLiability() + await membership.crownReserve()
       + await membership.diamondReserve() + await membership.developmentReserve();
@@ -199,10 +261,12 @@ describe("DigitalFutureMembership", function () {
     await membership.processWorkingUpgrade(alice.address, 2);
     await join(signers[7], signers[5]);
     await join(signers[8], signers[5]);
+    const beforeUpgrade = await token.balanceOf(genesis.address);
     await expect(membership.processWorkingUpgrade(signers[5].address, 2)).to.emit(membership, "WorkingCompleted")
       .withArgs(genesis.address, 2, dollars("30"), dollars("20"), dollars("8"), dollars("1"));
+    expect(await token.balanceOf(genesis.address)).to.equal(beforeUpgrade + dollars("6.4"));
     expect(await membership.workingLevel(genesis.address)).to.equal(3);
-    expect(await membership.missingUplineReserve()).to.equal(dollars("6"));
+    expect(await membership.missingUplineReserve()).to.equal(dollars("6.75"));
     expect(await membership.workingPlan(15)).to.deep.equal([16n, dollars("163840"), dollars("327680")]);
   });
 
@@ -242,7 +306,7 @@ describe("DigitalFutureMembership", function () {
     expect(await membership.nonWorkingSlotOne(3)).to.deep.equal([1n, 1n, 3n, dollars("9")]);
     expect(await membership.nonWorkingCompletedReserve()).to.equal(dollars("2.7"));
     expect(await membership.nonWorkingReserve()).to.equal(dollars("29.7"));
-    expect(await membership.claimable(alice.address)).to.equal(dollars("12.2"));
+    expect(await membership.claimable(alice.address)).to.equal(dollars("7.2"));
     expect(await membership.nonWorkingEarned(1)).to.equal(dollars("8.1"));
     expect(await membership.nonWorkingEarned(2)).to.equal(dollars("7.2"));
     expect(await membership.nonWorkingUpperLevelReserve()).to.equal(dollars("1.8"));

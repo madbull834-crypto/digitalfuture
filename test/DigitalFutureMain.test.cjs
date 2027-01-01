@@ -47,7 +47,7 @@ describe("DigitalFutureMain UUPS", function () {
     expect(upgraded.target).to.equal(main.target);
     expect(await upgraded.versionMarker()).to.equal(2);
     expect(await snapshot(upgraded)).to.deep.equal(before);
-    await upgraded.withdraw();
+    await expect(upgraded.withdraw()).to.be.revertedWithCustomError(upgraded, "NothingToWithdraw");
     await upgraded.withdrawPoolIncome();
     expect(await upgraded.claimable(root.address)).to.equal(0);
     expect(await upgraded.poolClaimable(root.address)).to.equal(0);

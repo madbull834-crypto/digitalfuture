@@ -2,7 +2,7 @@ import { SignOut, useWalletSession } from "./WalletSession";
 import React, { useEffect, useState } from "react";
 import {
   ArrowRight, ArrowUpRight, CircleDollarSign, Crown, ExternalLink, Gem, Grid2X2,
-  Menu, Network, ShieldCheck, Users, Wallet, X
+  Menu, Network, Users, Wallet, X
 } from "lucide-react";
 import NetworkCanvas from "./NetworkCanvas";
 import "./landing.css";
@@ -10,9 +10,9 @@ import "./landing.css";
 export const APP_URL = "?view=app";
 
 const split = [
-  { amount: 10, label: "Working matrix", text: "Placed at your sponsor's Level 1 and filled by referrals and spillover.", color: "#4cff6a" },
+  { amount: 10, label: "Working matrix", text: "Funds Level 1 rewards and the sponsor’s Level 2 upgrade.", color: "#4cff6a" },
   { amount: 9, label: "Non-working matrix", text: "Enters a global first-in, first-out queue. No referrals needed.", color: "#20cfb1" },
-  { amount: 5, label: "Direct reward", text: "Credited to your sponsor the moment you join.", color: "#52a7ff" },
+  { amount: 5, label: "Direct reward", text: "Your sponsor receives $4 automatically after deductions.", color: "#52a7ff" },
   { amount: 1, label: "Crown reserve", text: "Set aside for the weekly Crown club.", color: "#ffc44c" },
 ];
 
@@ -20,7 +20,7 @@ const steps = [
   { icon: Wallet, title: "Connect a wallet", text: "Use any EVM wallet on the supported network. Your wallet address becomes your permanent member ID." },
   { icon: Users, title: "Join with a sponsor", text: "Pay the one-time $25 ticket with your sponsor's link. The contract splits it four ways in the same transaction." },
   { icon: Grid2X2, title: "Grow through two matrices", text: "Referrals fill your working matrix. The non-working matrix fills from the global queue, whoever joins." },
-  { icon: CircleDollarSign, title: "Withdraw on-chain", text: "Rewards accrue in the contract until you claim them. Every credit and withdrawal is a public event." },
+  { icon: CircleDollarSign, title: "Automatic wallet payments", text: "Direct and Working rewards pay 80% to your wallet automatically. Non-Working and pool income still require withdrawal." },
 ];
 
 const pools = [15, 25, 50, 100, 200, 500, 1000];
@@ -115,12 +115,12 @@ export default function Landing() {
 
       <section className="lp-section lp-reveal" id="pools">
         <div className="lp-head"><span className="section-kicker">Optional</span><h2>Seven fixed pools and weekly clubs</h2>
-          <p>After registering, you can choose to enter Pool 1. Each pool unlocks the next in order, and you can stop at any point.</p></div>
+          <p>After registration, pay 15 USDT once to join Pool 1. The other amounts are funded automatically when you meet the milestones and the pool has sufficient funds.</p></div>
         <div className="lp-pools">
-          {pools.map((price, i) => <div key={price}><span>Pool {i + 1}</span><b>{price.toLocaleString()} USDT</b></div>)}
+          {pools.map((price, i) => <div key={price}><span>Pool {i + 1} · {i ? "Auto" : "Entry"}</span><b>{price.toLocaleString()} USDT</b></div>)}
         </div>
         <div className="lp-clubs">
-          <div><Crown size={20}/><p><b>Weekly clubs</b><span>Non-Working, Blue, Royal, Supreme, Assurance and Crown clubs settle every Sunday from a share of gross withdrawals.</span></p></div>
+          <div><Crown size={20}/><p><b>Weekly clubs</b><span>Non-Working, Blue, Royal, Supreme, Assurance and Crown clubs settle every Sunday from a share of gross payouts.</span></p></div>
           <div><Network size={20}/><p><b>Five referral depths</b><span>Your referral tree is counted at five levels to track club and threshold eligibility.</span></p></div>
         </div>
       </section>
@@ -128,7 +128,6 @@ export default function Landing() {
       <section className="lp-section lp-reveal" id="trust">
         <div className="lp-head"><span className="section-kicker">Transparency</span><h2>Rules you can read</h2></div>
         <div className="trust-strip">
-          <div><ShieldCheck/><p><b>Upgradeable contract</b><span>The upgrade owner can change membership and pool rules.</span></p></div>
           <div><ExternalLink/><p><b>Fully verifiable</b><span>Balances and reward events are publicly auditable.</span></p></div>
           <div><Gem/><p><b>Stablecoin accounting</b><span>USD-denominated payments with 6-decimal precision.</span></p></div>
         </div>

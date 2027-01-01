@@ -1,10 +1,12 @@
 export const membershipAbi = [
   "function JOIN_PRICE() view returns (uint256)",
   "function paymentToken() view returns (address)",
+  "function memberWallet(uint256) view returns (address)",
   "function memberCount() view returns (uint256)",
   "function members(address) view returns (uint256 id, address sponsor, uint256 joinedAt)",
   "function referralTeam(address) view returns (uint256[5])",
   "function clubEligibility(address) view returns (bool nonWorkingClub, bool assuranceClub)",
+  "function clubSnapshot(address,uint256) view returns (uint8 eligibility,uint256[6] counts)",
   "function clubPeriod(address,uint256,uint256) view returns (uint8 eligibility,uint256[6] counts,uint256 diamond,uint256 crown,uint256 workingAssurance,uint256 nonWorkingAssurance,uint256 perWithdrawalClub)",
   "function nextClubClose() view returns (uint256)",
   "function settleClubWeek()",
@@ -110,3 +112,6 @@ export const nonWorkingReference = [
   const share = (turnover - retained) / 10;
   return { slot, team, entry, turnover, retained, memberIncome: share * 8, share };
 });
+
+// Member IDs are shown as six digits everywhere (42 → "000042").
+export const formatMemberId = (id) => String(id ?? "").padStart(6, "0");

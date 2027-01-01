@@ -1,10 +1,11 @@
 const { ethers, upgrades } = require("hardhat");
 
-async function deployMain(genesis, token, upgradeOwner = genesis.address) {
+async function deployMain(genesis, token, upgradeOwner = genesis.address, fresh = false) {
   await token.waitForDeployment();
   const factory = await ethers.getContractFactory("DigitalFutureMain", genesis);
   const main = await upgrades.deployProxy(factory, [await token.getAddress(), genesis.address, upgradeOwner], {
     kind: "uups",
+    redeployImplementation: fresh ? "always" : "onchange",
   });
   await main.waitForDeployment();
   return main;

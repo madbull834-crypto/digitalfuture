@@ -70,14 +70,14 @@ The symlink is created once. On later updates keep the Certbot-managed site conf
 
 ```bash
 ROOT=0x6c27e207B39dAe9B19D5Df1e172a062e1c76a9Aa
-curl -fsS "http://127.0.0.1:8787/history?wallet=$ROOT&before=151335961"
-curl -fsS "https://$DOMAIN/history?wallet=$ROOT&before=151335961"
+curl -fsS "http://127.0.0.1:8787/history?wallet=$ROOT&before=151847878"
+curl -fsS "https://$DOMAIN/history?wallet=$ROOT&before=151847878"
 curl -fsSI "https://$DOMAIN/"
 echo "https://$DOMAIN/?view=app"
 echo "https://$DOMAIN/?ref=$ROOT#ticket"
 ```
 
-Both history requests should return Registered at block 151335960 for member 1. A recent history page can legitimately be empty. Open the dashboard on BSC Testnet (chain 97) and connect the genesis wallet to check the member ID and Copy link. Opening the referral link in another wallet should prefill the sponsor. No account needs to register again for verification.
+Both history requests should return Registered at block 151847877 for member 1. A recent history page can legitimately be empty. Open the dashboard on BSC Testnet (chain 97) and connect the genesis wallet to check the member ID and Copy link. Opening the referral link in another wallet should prefill the sponsor. No account needs to register again for verification.
 
 ## Maintenance
 

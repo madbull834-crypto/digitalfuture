@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.26;
 
+import {StorageSlot} from "@openzeppelin/contracts/utils/StorageSlot.sol";
+
 abstract contract WorkingMatrix {
     uint256 private constant UNIT = 1e6;
     uint8 public constant LAST_WORKING_LEVEL = 15;
@@ -47,7 +49,7 @@ abstract contract WorkingMatrix {
 
     /// @notice Continue a funded entrant's search for a seat. Anyone may submit a batch.
     /// @dev Restart at the sponsor on the next call after reaching the end of the chain.
-    function processWorkingUpgrade(address entrant, uint8 level) external {
+    function _processWorkingUpgrade(address entrant, uint8 level) internal {
         UpgradeEntry storage entry = workingUpgrades[entrant][level];
         if (entry.funding == 0 || entry.placedUnder != address(0)) revert WorkingEntryUnavailable();
         (uint256 limit, uint256 price,) = workingPlan(level);
@@ -81,21 +83,24 @@ abstract contract WorkingMatrix {
         uint256 seat = ++workingSeats[receiver][level];
         emit WorkingPlaced(entrant, receiver, level, seat, spillover);
         (uint256 limit, uint256 amount, uint256 retained) = workingPlan(level);
-        if (seat < limit) return;
-        if (seat > limit) {
-            // Only level 1 accepts entries after completion.
-            excessLevelOneReserve += amount;
-            return;
+        uint256 uplineShare;
+        if (level == 1) {
+            // A legacy proxy can already hold an unpaid first seat. Track its
+            // settlement outside the inherited storage layout across upgrades.
+            StorageSlot.BooleanSlot storage paid = StorageSlot.getBooleanSlot(
+                keccak256(abi.encode(keccak256("DigitalFuture.working.firstPaid"), receiver))
+            );
+            if (seat != 2 || !paid.value) {
+                if (seat == 1) paid.value = true;
+                _payWorking(receiver, 1, UNIT);
+            }
+            if (seat != 2) return;
+        } else {
+            if (seat < limit) return;
+            uplineShare = (seat * amount - retained) / 10;
+            _payWorking(receiver, level, uplineShare);
         }
-
-        uint256 turnover = seat * amount;
-        uint256 uplineShare = (turnover - retained) / 10;
-        uint256 memberIncome = turnover - retained - 2 * uplineShare;
-        address sponsor = _workingSponsor(receiver);
-        _allocate(receiver, receiver, level, 0, memberIncome);
-        _allocate(sponsor, receiver, level, 1, uplineShare);
-        _allocate(sponsor == address(0) ? address(0) : _workingSponsor(sponsor), receiver, level, 2, uplineShare);
-        emit WorkingCompleted(receiver, level, turnover, retained, memberIncome, uplineShare);
+        emit WorkingCompleted(receiver, level, seat * amount, retained, 8 * uplineShare, uplineShare);
 
         if (level == LAST_WORKING_LEVEL) {
             workingAssuranceReserve += retained;
@@ -104,14 +109,24 @@ abstract contract WorkingMatrix {
         }
 
         uint8 next = level + 1;
-        (, uint256 price,) = workingPlan(next);
+        // workingPlan defines retained as the next level's entry price.
         workingUpgrades[receiver][next].funding = retained;
-        if (retained >= price) {
-            workingLevel[receiver] = next;
-            if (next == LAST_WORKING_LEVEL) _onWorkingAssuranceReached(receiver);
-        }
+        workingLevel[receiver] = next;
+        if (next == LAST_WORKING_LEVEL) _onWorkingAssuranceReached(receiver);
         ++pendingWorkingEntries;
-        emit WorkingUpgradeQueued(receiver, next, retained, price);
+        emit WorkingUpgradeQueued(receiver, next, retained, retained);
+    }
+
+    // All plan amounts are whole USDT, so the 10% unit divides exactly.
+    function _payWorking(address member, uint8 level, uint256 share) private {
+        _allocate(member, member, level, 0, 8 * share);
+        address ancestor = member;
+        uint8 lastDepth = level == 1 ? 5 : 2;
+        for (uint8 depth = 1; depth <= lastDepth; ++depth) {
+            if (ancestor != address(0)) ancestor = _workingSponsor(ancestor);
+            if (level == 1 && depth == 2) share /= 4;
+            _allocate(ancestor, member, level, depth, share);
+        }
     }
 
     function _allocate(address receiver, address member, uint8 level, uint8 depth, uint256 amount) private {
@@ -122,12 +137,12 @@ abstract contract WorkingMatrix {
         }
         workingReserve -= amount;
         workingEarned[receiver] += amount;
-        _creditWorkingReward(receiver, amount);
+        _payMembershipIncome(receiver, amount);
         emit WorkingReward(receiver, member, level, depth, amount);
     }
 
     function _workingSponsor(address member) internal view virtual returns (address);
-    function _creditWorkingReward(address receiver, uint256 amount) internal virtual;
+    function _payMembershipIncome(address receiver, uint256 amount) internal virtual;
     function _onWorkingAssuranceReached(address member) internal virtual;
     function _onWorkingAssuranceFunded(uint256 amount) internal virtual;
 }
